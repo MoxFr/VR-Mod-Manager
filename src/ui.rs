@@ -6,6 +6,7 @@
 use crate::library::{self, Owned};
 use crate::report::{self, Sources};
 use crate::sources::norm;
+use crate::platform::{Os, Platform};
 use crate::{free, manual, net, sales, settings, uevr};
 use serde_json::{json, Value};
 use std::collections::hash_map::RandomState;
@@ -29,6 +30,10 @@ struct State {
     // Steam sales (sales.rs): the last answer, and whether one is being made.
     sales: Mutex<Option<Value>>,
     sales_busy: std::sync::atomic::AtomicBool,
+    // Linux's app window (a browser's): the pages now open on this manager (each holds api/alive), and whether the
+    // program ends when the last one is closed.
+    pages: std::sync::atomic::AtomicUsize,
+    quit_when_closed: std::sync::atomic::AtomicBool,
 }
 
 fn token() -> String {
@@ -244,6 +249,23 @@ fn handle(state: &Arc<State>, mut s: TcpStream) {
             };
             json_reply(&mut s, &v)
         }
+        // Held open by the page for as long as it is shown (an EventSource): its end is the window closed. A reload
+        // or a second window opens another within the few seconds waited before ending.
+        ("GET", "api/alive") => {
+            use std::sync::atomic::Ordering::SeqCst;
+            if s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n: open\n\n").is_err() {
+                return;
+            }
+            state.pages.fetch_add(1, SeqCst);
+            while matches!(s.read(&mut chunk), Ok(n) if n > 0) {}
+            if state.pages.fetch_sub(1, SeqCst) == 1 && state.quit_when_closed.load(SeqCst) {
+                std::thread::sleep(std::time::Duration::from_secs(4));
+                if state.pages.load(SeqCst) == 0 {
+                    let _ = std::fs::remove_file(net::home().join("ui-url.txt"));
+                    std::process::exit(0);
+                }
+            }
+        }
         ("GET", "icon.png") => respond(&mut s, "200 OK", "image/png", include_bytes!("../assets/icon.png")),
         ("GET", "api/games") => {
             let v = match state.games.lock().unwrap().as_ref() {
@@ -313,7 +335,7 @@ fn handle(state: &Arc<State>, mut s: TcpStream) {
                     let Some(exe) = uevr::find_shipping_exe(&g.owned.dir) else {
                         return json!({ "ok": false, "error": "no Unreal *-Win64-Shipping.exe in the game's folder" });
                     };
-                    match uevr::import(archive, &uevr::exe_stem(&exe), &uevr::uevr_root(), false) {
+                    match uevr::import(archive, &uevr::exe_stem(&exe), &uevr::uevr_root(&exe), false) {
                         Ok(i) => json!({ "ok": true, "target": i.target.display().to_string(), "files": i.files,
                             "backup": i.backup.map(|b| b.display().to_string()), "paks": i.paks }),
                         Err(e) => json!({ "ok": false, "error": e }),
@@ -402,13 +424,19 @@ fn query_value(v: &str) -> String {
 
 // game: a Steam appid or a title; dir: the game's folder. The page opens on that game's page (see docs/INTERFACE.md).
 pub fn serve(open: Open, game: Option<String>, dir: Option<&std::path::Path>) -> Result<(), String> {
+    // A double-click while the manager is already running (Linux): its page is shown again, no second server.
+    if open == Open::Window && game.is_none() && dir.is_none() && Os::show_running() {
+        return Ok(());
+    }
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let state = Arc::new(State { token: token(), host: format!("127.0.0.1:{port}"), sources: Mutex::new(None), games: Mutex::new(None),
-        sales: Mutex::new(None), sales_busy: std::sync::atomic::AtomicBool::new(false) });
+        sales: Mutex::new(None), sales_busy: std::sync::atomic::AtomicBool::new(false), pages: std::sync::atomic::AtomicUsize::new(0),
+        quit_when_closed: std::sync::atomic::AtomicBool::new(Os::QUIT_WITH_LAST_PAGE && open == Open::Window) });
     let url = format!("http://127.0.0.1:{port}/{}/", state.token);
     println!("VR-mod manager: {url}");
     let _ = std::io::stdout().flush();
+    let _ = std::fs::create_dir_all(net::home());
     let _ = std::fs::write(net::home().join("ui-url.txt"), &url);
     let st = state.clone();
     std::thread::spawn(move || load(st));
@@ -426,13 +454,13 @@ pub fn serve(open: Open, game: Option<String>, dir: Option<&std::path::Path>) ->
         }
     };
     match open {
-        // The app's own window (a double-click): the page in WebView2, the program ends when it is closed.
+        // The app's own window (a double-click): WebView2 on Windows, a browser's app window on Linux (see platform/).
         Open::Window => {
             std::thread::spawn(accept);
-            window(&first)
+            Os::window(&first)
         }
         Open::Browser => {
-            let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &first]).spawn();
+            Os::open_url(&first);
             accept();
             Ok(())
         }
@@ -448,37 +476,4 @@ pub enum Open {
     Window,
     Browser,
     None,
-}
-
-fn window(url: &str) -> Result<(), String> {
-    use tao::dpi::LogicalSize;
-    use tao::event::{Event, WindowEvent};
-    use tao::event_loop::{ControlFlow, EventLoop};
-    use tao::window::WindowBuilder;
-    let event_loop = EventLoop::new();
-    let icon = tao::window::Icon::from_rgba(include_bytes!("../assets/icon-64.rgba").to_vec(), 64, 64).ok();
-    let win = WindowBuilder::new()
-        .with_title("VR-mod manager")
-        .with_window_icon(icon)
-        .with_inner_size(LogicalSize::new(1400.0, 900.0))
-        .build(&event_loop)
-        .map_err(|e| e.to_string())?;
-    // 21/12: a link that opens a new window (target=_blank: a mod's page, a store's page) goes to the default browser.
-    let view = wry::WebViewBuilder::new()
-        .with_url(url)
-        .with_new_window_req_handler(|u, _| {
-            if u.starts_with("https://") || u.starts_with("http://") {
-                let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &u]).spawn();
-            }
-            wry::NewWindowResponse::Deny
-        })
-        .build(&win)
-        .map_err(|e| format!("WebView2: {e}"))?;
-    event_loop.run(move |event, _, flow| {
-        let _ = &view;
-        *flow = ControlFlow::Wait;
-        if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = event {
-            *flow = ControlFlow::Exit;
-        }
-    })
 }

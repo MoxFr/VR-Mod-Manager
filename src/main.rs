@@ -7,10 +7,10 @@
 // This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
 // License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
 // version. It is distributed WITHOUT ANY WARRANTY; see the LICENSE file.
-mod install;
 mod library;
 mod manual;
 mod net;
+mod platform;
 mod realvr;
 mod report;
 mod free;
@@ -20,6 +20,7 @@ mod sources;
 mod uevr;
 mod ui;
 
+use platform::{Os, Platform};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -74,14 +75,7 @@ usage:
 ";
 
 fn main() {
-    // A windows program (no console at a double-click); from a terminal, its output goes to that terminal.
-    #[cfg(windows)]
-    {
-        extern "system" {
-            fn AttachConsole(id: u32) -> i32;
-        }
-        unsafe { AttachConsole(u32::MAX) };
-    }
+    Os::attach_console();
     let args = Args::new(std::env::args().skip(1).collect());
     if let Err(e) = run(&args) {
         eprintln!("error: {e}");
@@ -92,8 +86,8 @@ fn main() {
 fn run(a: &Args) -> Result<(), String> {
     let cmd = a.pos.first().map(String::as_str).unwrap_or("");
     // The release's installer: this program under a name holding "setup".
-    if cmd.is_empty() && install::started_as_setup() {
-        return install::install(false);
+    if cmd.is_empty() && Os::started_as_setup() {
+        return Os::install(false);
     }
     let dir = a.opt("--dir").map(PathBuf::from);
     match cmd {
@@ -103,8 +97,8 @@ fn run(a: &Args) -> Result<(), String> {
             a.opt("--game"),
             dir.as_deref(),
         ),
-        "install" => install::install(a.flag("--quiet")),
-        "uninstall" => install::uninstall(a.flag("--quiet")),
+        "install" => Os::install(a.flag("--quiet")),
+        "uninstall" => Os::uninstall(a.flag("--quiet")),
         "library" => {
             let mut g = library::steam_games();
             g.extend(library::gamepass_games());
@@ -220,7 +214,7 @@ fn import_uevr(a: &Args, dir: Option<&Path>) -> Result<(), String> {
             }
         },
     };
-    let dest = a.opt("--uevr-dir").map(PathBuf::from).unwrap_or_else(uevr::uevr_root);
+    let dest = a.opt("--uevr-dir").map(PathBuf::from).unwrap_or_else(|| uevr::uevr_root(&exe));
     let i = uevr::import(&archive, &uevr::exe_stem(&exe), &dest, a.flag("--dry"))?;
     println!(
         "{} profile {} by {} ({}): {} file(s) {} {}",

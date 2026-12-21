@@ -3,6 +3,7 @@
 // free games, Steam's 100 %-off games, GOG's free giveaways. Claiming them is left to the stores' pages or to Free Game
 // Claimer (a browser extension, GPL-3.0, by spin311), which the page opens in the browser chosen in the settings.
 use crate::net;
+use crate::platform::{Os, Platform};
 use serde_json::{json, Value};
 
 const MAX_AGE_H: u64 = 3;
@@ -76,9 +77,8 @@ pub const FIREFOX_PAGE: &str = "https://addons.mozilla.org/firefox/addon/free-ga
 // Whether the extension is installed in a profile of a Chromium browser (Chrome, Edge, Brave) or of Firefox (by name).
 pub fn installed() -> Vec<String> {
     let mut out = Vec::new();
-    let la = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_default();
-    for (name, dir) in [("Chrome", r"Google\Chrome\User Data"), ("Edge", r"Microsoft\Edge\User Data"), ("Brave", r"BraveSoftware\Brave-Browser\User Data")] {
-        let Ok(rd) = std::fs::read_dir(la.join(dir)) else { continue };
+    for (name, dir) in Os::browser_profiles() {
+        let Ok(rd) = std::fs::read_dir(dir) else { continue };
         if rd.flatten().any(|p| p.path().join("Extensions").join(CHROME_ID).is_dir()) {
             out.push(name.to_string());
         }
@@ -88,15 +88,7 @@ pub fn installed() -> Vec<String> {
 
 // A Chromium browser's program, found where its installer puts it.
 pub fn find_browser() -> Option<String> {
-    let mut c: Vec<std::path::PathBuf> = Vec::new();
-    for v in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
-        if let Some(b) = std::env::var_os(v).map(std::path::PathBuf::from) {
-            c.push(b.join(r"Google\Chrome\Application\chrome.exe"));
-            c.push(b.join(r"Microsoft\Edge\Application\msedge.exe"));
-            c.push(b.join(r"BraveSoftware\Brave-Browser\Application\brave.exe"));
-        }
-    }
-    c.into_iter().find(|p| p.is_file()).map(|p| p.display().to_string())
+    Os::find_browser()
 }
 
 // Opens Free Game Claimer: its page in the browser chosen (a Chromium browser opens the extension's own page; Firefox

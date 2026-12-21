@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Downloads through Windows' own curl.exe and archives through its tar.exe (bsdtar, which refuses absolute paths and
-// "..") so that the assistant carries no network or archive code of its own. Everything fetched is kept in the cache
+// Downloads through the system's curl and archives through its bsdtar (Windows' tar.exe; see platform/) so that the
+// assistant carries no network or archive code of its own. Everything fetched is kept in the cache
 // folder, so a source is asked at most once a day.
+use crate::platform::{Os, Platform};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 pub const AGENT: &str = "VRModsAssistant/0.1 (GPL-3.0; +local tool)";
 
-// %LOCALAPPDATA%\VRModsAssistant, or VRMODS_HOME (tests, portable use).
+// %LOCALAPPDATA%\VRModsAssistant (Linux: $XDG_DATA_HOME or ~/.local/share), or VRMODS_HOME (tests, portable use).
 pub fn home() -> PathBuf {
     if let Some(h) = std::env::var_os("VRMODS_HOME") {
         return PathBuf::from(h);
     }
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join("VRModsAssistant")
+    Os::data_base().join("VRModsAssistant")
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -28,12 +28,12 @@ pub fn fetch(url: &str, out: &Path) -> Result<(), String> {
         std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
     }
     let tmp = out.with_extension("part");
-    let st = Command::new("curl.exe")
+    let st = Command::new(Os::curl())
         .args(["-fsSL", "--max-time", "180", "-A", AGENT, "-o"])
         .arg(&tmp)
         .arg(url)
         .status()
-        .map_err(|e| format!("curl.exe: {e}"))?;
+        .map_err(|e| format!("{}: {e}", Os::curl()))?;
     if !st.success() {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("download failed ({url}, curl {})", st.code().unwrap_or(-1)));
@@ -74,18 +74,7 @@ pub fn cached_text(name: &str, url: &str, max_age_h: u64, force: bool) -> Result
 
 pub fn unzip(zip: &Path, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let st = Command::new("tar.exe")
-        .arg("-xf")
-        .arg(zip)
-        .arg("-C")
-        .arg(dir)
-        .status()
-        .map_err(|e| format!("tar.exe: {e}"))?;
-    if st.success() {
-        Ok(())
-    } else {
-        Err(format!("could not extract {}", zip.display()))
-    }
+    Os::unzip(zip, dir)
 }
 
 // A file name safe for the cache (archive names come from the sources).

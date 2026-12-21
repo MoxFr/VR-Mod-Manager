@@ -8,6 +8,9 @@ description = "VR Mods Assistant: what a PC game needs to be played in VR (UEVR 
 [dependencies]
 regex = "1"
 serde_json = "1"
+
+# The app's own window (WebView2). On Linux the page opens as a browser app window instead: no GTK/WebKit to install.
+[target.'cfg(windows)'.dependencies]
 tao = "=0.35.3"
 wry = "=0.55.1"
 

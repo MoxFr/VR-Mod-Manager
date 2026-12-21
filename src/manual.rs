@@ -4,6 +4,7 @@
 // mod's name, its page and a note. Kept in <home>\manual-games.json; nothing in the game's folder is written.
 use crate::library::Owned;
 use crate::net;
+use crate::platform::{Os, Platform};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -92,12 +93,11 @@ pub fn save(m: Manual) -> Result<Manual, String> {
         return Err("dossier du jeu introuvable".into());
     }
     let p = Path::new(&m.program);
-    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    if !(p.is_absolute() && p.is_file() && ["exe", "bat", "cmd"].contains(&ext.as_str())) {
+    if !(p.is_absolute() && p.is_file() && Os::is_program(p, &["exe", "bat", "cmd"])) {
         return Err("programme introuvable (un .exe, .bat ou .cmd)".into());
     }
     let ge = Path::new(&m.game_exe);
-    if !m.game_exe.is_empty() && !(ge.is_absolute() && ge.is_file() && ge.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))) {
+    if !m.game_exe.is_empty() && !(ge.is_absolute() && ge.is_file() && Os::is_program(ge, &["exe"])) {
         return Err("programme du jeu introuvable (un .exe)".into());
     }
     if !m.mod_source.is_empty() && !m.mod_source.starts_with("https://") {

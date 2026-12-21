@@ -255,6 +255,7 @@ if (LANG === 'en') {
 let games = [], foveal = '', uevr = {};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+new EventSource(B + 'api/alive');  // tells the manager this page is shown: it ends when its last window is closed (Linux)
 const post = (p, body) => fetch(B + p, {method: 'POST', headers: {'x-vrmods': '1', 'content-type': 'application/json'}, body: body ? JSON.stringify(body) : ''}).then(r => r.json());
 const STORE = {steam: 'Steam', gamepass: 'Game Pass', epic: 'Epic', gog: 'GOG', manual: 'Hors boutique'};
 const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';

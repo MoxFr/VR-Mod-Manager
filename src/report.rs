@@ -105,7 +105,7 @@ pub fn build(src: &Sources, query: &str, dir: Option<&Path>) -> Value {
             }).collect::<Vec<_>>(),
             "recommendedBuild": build.map(|p| json!({ "repo": p.repo, "tag": p.tag, "url": p.url, "download": p.download, "note": p.note })),
             "shippingExe": exe.as_ref().map(|e| e.display().to_string()),
-            "profileInstalled": exe.as_ref().map(|e| uevr::uevr_root().join(uevr::exe_stem(e)).is_dir()),
+            "profileInstalled": exe.as_ref().map(|e| uevr::uevr_root(e).join(uevr::exe_stem(e)).is_dir()),
         })
     });
 

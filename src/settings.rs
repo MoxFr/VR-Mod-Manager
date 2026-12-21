@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The manager's settings (<home>\config.json): the programs and folders the player points it to.
 use crate::net;
+use crate::platform::{Os, Platform};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -17,7 +18,7 @@ pub fn config() -> Value {
 // A program the settings name (the browser of Free Game Claimer): kept in config.json under key.
 pub fn set_program(key: &str, path: &str) -> Result<(), String> {
     let p = Path::new(path.trim());
-    if !p.is_absolute() || !p.is_file() || !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+    if !p.is_absolute() || !p.is_file() || !Os::is_program(p, &["exe"]) {
         return Err("not a program on this PC".into());
     }
     let mut c = config();
@@ -76,14 +77,7 @@ pub fn language() -> &'static str {
     match language_setting().as_str() {
         "fr" => "fr",
         "en" => "en",
-        _ => {
-            #[link(name = "kernel32")]
-            extern "system" {
-                fn GetUserDefaultUILanguage() -> u16;
-            }
-            // The primary language of the LANGID: 0x0C is French.
-            if unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x0c { "fr" } else { "en" }
-        }
+        _ => Os::system_language(),
     }
 }
 

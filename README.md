@@ -42,6 +42,28 @@ release also runs as is, without installing.
 
 The manager is in French when Windows is in French, in English otherwise; the ⚙ settings can force either.
 
+### Linux
+
+Download **vr-mod-manager-linux-x86_64** from the same release: one static program (x86-64, any distribution, nothing
+to install beside it). It reads the Linux Steam client's games: `~/.local/share/Steam`, the Flatpak's and the snap's
+folders.
+
+```
+chmod +x vr-mod-manager-linux-x86_64
+./vr-mod-manager-linux-x86_64 install     # ~/.local/bin/vr-mod-manager, the applications menu and a desktop launcher
+vr-mod-manager uninstall                  # --purge also removes the settings and cache
+```
+
+What differs from Windows:
+
+- The window is an app window of a Chromium browser found on the PC (Chrome, Brave, Edge, Chromium), else a tab of the
+  default browser: no WebView2. The manager ends a few seconds after its window is closed.
+- Downloads go through `curl`, archives through `bsdtar` (or `unzip`), links through `xdg-open`.
+- Settings and cache are in `~/.local/share/VRModsAssistant`.
+- A UEVR profile is imported into the game's own Proton prefix
+  (`steamapps/compatdata/<appid>/pfx/drive_c/users/steamuser/AppData/Roaming/UnrealVRMod`), where UEVR looks for it.
+- Game Pass, Epic and GOG libraries are Windows only for now (Heroic and Lutris are not read yet).
+
 ## Use
 
 Double-click `vrmods.exe` (or its shortcut) to open the manager in its own window. The ⚙ button (top right) holds the settings; the
@@ -67,8 +89,19 @@ Other programs can read what the manager knows about a game through the open for
 
 ## Build
 
-`cargo build --release` (Rust 2021, Windows). The window uses WebView2. Network and archives go through Windows' own
-`curl.exe` and `tar.exe`.
+`cargo build --release` (Rust 2021, Windows or Linux). On Windows the window uses WebView2, and network and archives
+go through Windows' own `curl.exe` and `tar.exe`; see Linux above for its equivalents.
+
+What depends on the system is in `src/platform/`: the `Platform` trait (`mod.rs`) and one implementation per system
+(`windows.rs`, `linux.rs`, and their installers). The rest of the program only calls `Os::...`, the implementation it
+is built for; another system is one more file.
+
+The Linux program also builds on Windows, with Rust's own linker (`.cargo/config.toml`):
+
+```
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+```
 
 ## Sources, and how they are used
 

@@ -3,6 +3,7 @@
 //   Steam: libraryfolders.vdf and each library's appmanifest_*.acf; the art from Steam's library cache.
 //   Game Pass / Xbox app: the XboxGames folders (and those a drive's .GamingRoot names), each game's
 //   Content\MicrosoftGame.config (name, executable, logos).
+use crate::platform::{Os, Platform};
 use regex::Regex;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -52,10 +53,7 @@ pub fn steam_root() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("VRMODS_STEAM") {
         return Some(PathBuf::from(p));
     }
-    let out = Command::new("reg.exe").args(["query", r"HKCU\Software\Valve\Steam", "/v", "SteamPath"]).output().ok()?;
-    let t = String::from_utf8_lossy(&out.stdout);
-    let p = t.lines().find_map(|l| l.split_once("REG_SZ").map(|(_, v)| v.trim().replace('/', "\\")))?;
-    Some(PathBuf::from(p)).filter(|p| p.is_dir())
+    Os::steam_root()
 }
 
 pub fn vdf_paths(text: &str) -> Vec<PathBuf> {
@@ -71,7 +69,7 @@ fn vdf_value(text: &str, key: &str) -> Option<String> {
 // Steam's own tools, never a game.
 fn steam_tool(app: u64, name: &str) -> bool {
     [228980u64, 250820, 1070560, 1391110, 1628350, 1493710, 2180100].contains(&app)
-        || ["Steamworks", "Proton", "Steam Linux Runtime", "SteamVR", "Steam Controller Configs"].iter().any(|t| name.starts_with(t))
+        || ["Steamworks", "Proton", "Steam Linux Runtime", "Legacy Steam Runtime", "SteamVR", "Steam Controller Configs"].iter().any(|t| name.starts_with(t))
 }
 
 pub fn steam_art(root: &Path, app: u64) -> Option<PathBuf> {
@@ -141,8 +139,7 @@ pub fn steam_games() -> Vec<Owned> {
 // %ProgramData%\Epic\EpicGamesLauncher\Data). Games only, not their add-ons; exe: the game's program, full path.
 
 fn reg_value(key: &str, name: &str) -> Option<String> {
-    let out = Command::new("reg.exe").args(["query", key, "/v", name]).output().ok()?;
-    let t = String::from_utf8_lossy(&out.stdout);
+    let t = Os::registry(&[key, "/v", name])?;
     t.lines().find_map(|l| l.split_once("REG_SZ").map(|(_, v)| v.trim().to_string())).filter(|v| !v.is_empty())
 }
 
@@ -183,8 +180,7 @@ pub fn epic_games() -> Vec<Owned> {
 // ---- GOG (21/12): what its installers write in the registry (GOG Galaxy's and the offline ones alike).
 
 pub fn gog_games() -> Vec<Owned> {
-    let Ok(o) = Command::new("reg.exe").args(["query", r"HKLM\SOFTWARE\WOW6432Node\GOG.com\Games", "/s"]).output() else { return Vec::new() };
-    let t = String::from_utf8_lossy(&o.stdout).into_owned();
+    let Some(t) = Os::registry(&[r"HKLM\SOFTWARE\WOW6432Node\GOG.com\Games", "/s"]) else { return Vec::new() };
     let mut out = Vec::new();
     for block in t.split("HKEY_").skip(1) {
         let val = |n: &str| block.lines().find_map(|l| {
@@ -241,11 +237,7 @@ pub fn parse_game_config(xml: &str) -> Option<(String, String, String, String, O
 
 pub fn gamepass_games() -> Vec<Owned> {
     let mut roots: Vec<PathBuf> = Vec::new();
-    for l in b'A'..=b'Z' {
-        let drive = PathBuf::from(format!("{}:\\", l as char));
-        if !drive.exists() {
-            continue;
-        }
+    for drive in Os::drives() {
         roots.push(drive.join("XboxGames"));
         if let Ok(b) = std::fs::read(drive.join(".GamingRoot")) {
             roots.extend(gaming_root(&b, &drive));
@@ -326,12 +318,15 @@ mod tests {
 
     #[test]
     fn game_pass_files() {
+        #[allow(unused_mut)]
         let mut b = b"RGBX\x02\x00\x00\x00".to_vec();
         for s in ["XboxGames", "Games\\Gamepass"] {
             for u in s.encode_utf16().chain(Some(0)) {
                 b.extend(u.to_le_bytes());
             }
         }
+        // Windows' paths: a drive and backslashes.
+        #[cfg(windows)]
         assert_eq!(gaming_root(&b, Path::new("G:\\")), vec![PathBuf::from(r"G:\XboxGames"), PathBuf::from(r"G:\Games\Gamepass")]);
         let xml = r#"<Game><Identity
     Name="GhostShip.DRGS" Publisher="CN=x" /><ExecutableList><Executable Name="bin\DRGS.exe" TargetDeviceFamily="PC" Id="Game" /></ExecutableList>

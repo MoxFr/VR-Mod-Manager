@@ -2,6 +2,7 @@
 // UEVR: the build a profile asks for (read in its description), the matching release, and the import of a MyUEVR
 // profile into UEVR's own folder (%APPDATA%\UnrealVRMod\<game exe name>), the folder already there kept aside.
 use crate::net;
+use crate::platform::{Os, Platform};
 use crate::sources::{Release, MYUEVR_FILE};
 use regex::Regex;
 use std::path::{Path, PathBuf};
@@ -98,9 +99,10 @@ pub fn pick(req: &Req, rels: &[Release]) -> Option<Pick> {
 
 // ---- profile import
 
-// UEVR's profiles folder.
-pub fn uevr_root() -> PathBuf {
-    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("UnrealVRMod")
+// UEVR's profiles folder for a game (its folder or executable): %APPDATA%\UnrealVRMod on Windows, the game's own
+// Proton prefix on Linux (see platform/).
+pub fn uevr_root(game: &Path) -> PathBuf {
+    Os::uevr_root(game)
 }
 
 // The Unreal game's real executable (Binaries\Win64\<Name>-Win64-Shipping.exe), under the game's folder.
