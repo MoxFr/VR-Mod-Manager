@@ -1,0 +1,437 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// VR-mod manager: a page served on this PC only (127.0.0.1), opened in the default browser. It shows the player's
+// installed Steam and Game Pass games with their art, the VR mods known for each, the sales and free games of the
+// stores. Every request carries a random token; the Host header must be this server's; actions need a custom
+// header, which a page of another site cannot send without the browser asking this server first (it never agrees).
+use crate::library::{self, Owned};
+use crate::report::{self, Sources};
+use crate::sources::norm;
+use crate::{free, manual, net, sales, settings, uevr};
+use serde_json::{json, Value};
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+
+const PAGE: &str = include_str!("ui.html");
+
+struct Game {
+    owned: Owned,
+    mods: Value,
+}
+
+struct State {
+    token: String,
+    host: String,
+    sources: Mutex<Option<Arc<Sources>>>,
+    games: Mutex<Option<Vec<Game>>>,
+    // Steam sales (sales.rs): the last answer, and whether one is being made.
+    sales: Mutex<Option<Value>>,
+    sales_busy: std::sync::atomic::AtomicBool,
+}
+
+fn token() -> String {
+    let mut s = String::new();
+    for i in 0..2u64 {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u64(i ^ net::now_unix() ^ std::process::id() as u64);
+        s.push_str(&format!("{:016x}", h.finish()));
+    }
+    s
+}
+
+// What is known of a game's VR mods, for its card.
+fn mods_of(src: &Sources, g: &Owned) -> Value {
+    let n = norm(&g.title);
+    let pc = src.pcvr.iter().find(|p| (g.app_id.is_some() && p.app_id == g.app_id) || norm(&p.title) == n);
+    let ue = src.uevr.iter().find(|u| (g.app_id.is_some() && u.app_id == g.app_id) || norm(&u.name) == n);
+    let uevr_mod = pc.is_some_and(|p| p.mods.iter().any(|m| m.framework.starts_with("uevr")));
+    let profiles = ue.map(|u| u.profiles.len()).unwrap_or(0);
+    let verdict = ue.and_then(|u| u.tags.iter().find(|t| t.starts_with("Works") || t.starts_with("Not")).cloned());
+    let realvr = pc.is_some_and(|p| p.mods.iter().any(|m| m.framework == "luke-ross"));
+    let others: Vec<String> = pc
+        .map(|p| p.mods.iter().filter(|m| !m.framework.starts_with("uevr") && m.framework != "luke-ross").map(|m| m.name.clone()).collect())
+        .unwrap_or_default();
+    let uevr = profiles > 0 || uevr_mod || verdict.as_deref().is_some_and(|v| v.starts_with("Works"));
+    json!({
+        "uevr": uevr, "uevrProfiles": profiles, "uevrVerdict": verdict, "realvr": realvr, "others": others,
+        "any": uevr || realvr || !others.is_empty(), "nativeVr": pc.map(|p| p.native_vr.clone()),
+    })
+}
+
+fn load(state: Arc<State>) {
+    let src = Arc::new(Sources::load(false));
+    *state.sources.lock().unwrap() = Some(src.clone());
+    rebuild(&state, &src);
+}
+
+// The games list: the stores' and the ones given by hand (manual.rs), always shown as having a VR mod.
+fn rebuild(state: &State, src: &Sources) {
+    let mut owned = library::steam_games();
+    owned.extend(library::gamepass_games());
+    owned.extend(library::epic_games());
+    owned.extend(library::gog_games());
+    owned.extend(manual::owned());
+    owned.sort_by_key(|g| g.title.to_lowercase());
+    let games = owned
+        .into_iter()
+        .map(|o| {
+            let mut mods = mods_of(src, &o);
+            if o.store == "manual" {
+                mods["any"] = json!(true);
+            }
+            Game { mods, owned: o }
+        })
+        .collect();
+    *state.games.lock().unwrap() = Some(games);
+}
+
+// The browser of Free Game Claimer: the one set in the settings, else a Chromium browser found on this PC.
+fn browser() -> String {
+    let c = settings::config();
+    c["freeGamesBrowser"].as_str().filter(|b| !b.is_empty()).map(String::from).or_else(free::find_browser).unwrap_or_default()
+}
+
+fn foveal_exe() -> Value {
+    Value::Null
+}
+
+fn start_sales(state: &Arc<State>, force: bool) {
+    use std::sync::atomic::Ordering;
+    if state.sales_busy.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if force {
+        *state.sales.lock().unwrap() = None;
+    }
+    let st = state.clone();
+    std::thread::spawn(move || {
+        let src = loop {
+            if let Some(s) = st.sources.lock().unwrap().clone() {
+                break s;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        };
+        let installed: Vec<crate::library::Owned> = st.games.lock().unwrap().as_ref().map(|g| g.iter().map(|x| x.owned.clone()).collect()).unwrap_or_default();
+        let owned = sales::owned_here(&installed);
+        let v = sales::on_sale(&src, &owned, "fr", force).unwrap_or_else(|e| json!({ "error": e, "games": [] }));
+        *st.sales.lock().unwrap() = Some(v);
+        st.sales_busy.store(false, Ordering::SeqCst);
+    });
+}
+
+fn respond(s: &mut TcpStream, status: &str, ctype: &str, body: &[u8]) {
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = s.write_all(head.as_bytes());
+    let _ = s.write_all(body);
+}
+
+fn json_reply(s: &mut TcpStream, v: &Value) {
+    respond(s, "200 OK", "application/json; charset=utf-8", v.to_string().as_bytes());
+}
+
+fn image_type(p: &std::path::Path) -> &'static str {
+    match p.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        _ => "application/octet-stream",
+    }
+}
+
+fn handle(state: &Arc<State>, mut s: TcpStream) {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let head_end = loop {
+        let Ok(n) = s.read(&mut chunk) else { return };
+        if n == 0 {
+            return;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break i + 4;
+        }
+        if buf.len() > 65536 {
+            return;
+        }
+    };
+    let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+    let mut lines = head.lines();
+    let mut first = lines.next().unwrap_or("").split_whitespace();
+    let (method, target) = (first.next().unwrap_or(""), first.next().unwrap_or(""));
+    let header = |name: &str| {
+        head.lines().skip(1).find_map(|l| l.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_string()))
+    };
+    if header("host").as_deref() != Some(state.host.as_str()) {
+        return respond(&mut s, "403 Forbidden", "text/plain", b"forbidden");
+    }
+    let Some(path) = target.strip_prefix(&format!("/{}/", state.token)) else {
+        return respond(&mut s, "404 Not Found", "text/plain", b"not found");
+    };
+    let len: usize = header("content-length").and_then(|v| v.parse().ok()).unwrap_or(0).min(65536);
+    while buf.len() < head_end + len {
+        let Ok(n) = s.read(&mut chunk) else { return };
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    }
+    let body = String::from_utf8_lossy(&buf[head_end..(head_end + len).min(buf.len())]).to_string();
+    if method == "POST" && header("x-vrmods").as_deref() != Some("1") {
+        return respond(&mut s, "403 Forbidden", "text/plain", b"forbidden");
+    }
+    let (route, query) = path.split_once('?').unwrap_or((path, ""));
+    let index = |p: &str| p.parse::<usize>().ok();
+    let with_game = |n: usize, f: &mut dyn FnMut(&Game) -> Value| -> Option<Value> { state.games.lock().unwrap().as_ref()?.get(n).map(|g| f(g)) };
+    match (method, route) {
+        ("GET", "") => {
+            let page = PAGE.replacen("<html lang=\"fr\">", &format!("<html lang=\"{}\" data-setting=\"{}\">", settings::language(), settings::language_setting()), 1);
+            respond(&mut s, "200 OK", "text/html; charset=utf-8", page.as_bytes())
+        }
+        ("POST", "api/language") => {
+            let p: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let v = match settings::set_language(p["language"].as_str().unwrap_or("")) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            };
+            json_reply(&mut s, &v)
+        }
+        ("GET", "icon.png") => respond(&mut s, "200 OK", "image/png", include_bytes!("../assets/icon.png")),
+        ("GET", "api/games") => {
+            let v = match state.games.lock().unwrap().as_ref() {
+                None => json!({ "loading": true }),
+                Some(gs) => json!({ "games": gs.iter().enumerate().map(|(i, g)| json!({
+                    "n": i, "store": g.owned.store, "title": g.owned.title, "appId": g.owned.app_id,
+                    "image": g.owned.image.is_some(), "dir": g.owned.dir.display().to_string(), "mods": g.mods,
+                })).collect::<Vec<_>>(), "foveal": foveal_exe(), "uevr": settings::uevr_dirs() }),
+            };
+            json_reply(&mut s, &v)
+        }
+        ("GET", r) if r.starts_with("img/") => {
+            let img = index(&r[4..]).and_then(|n| state.games.lock().unwrap().as_ref()?.get(n)?.owned.image.clone());
+            match img.and_then(|p| std::fs::read(&p).ok().map(|b| (p, b))) {
+                Some((p, b)) => respond(&mut s, "200 OK", image_type(&p), &b),
+                None => respond(&mut s, "404 Not Found", "text/plain", b"no image"),
+            }
+        }
+        // A game on sale (not installed): what is known of its VR mods, by its Steam app id.
+        ("GET", r) if r.starts_with("api/report-app/") => {
+            let src = state.sources.lock().unwrap().clone();
+            let v = match (&src, r[15..].parse::<u64>()) {
+                (Some(src), Ok(app)) => report::build(src, &app.to_string(), None),
+                _ => json!({ "error": "sources pas encore lues" }),
+            };
+            json_reply(&mut s, &v)
+        }
+        ("GET", r) if r.starts_with("api/report/") => {
+            let src = state.sources.lock().unwrap().clone();
+            let v = index(&r[11..]).and_then(|n| {
+                with_game(n, &mut |g| match &src {
+                    Some(src) => {
+                        let q = g.owned.app_id.map(|a| a.to_string()).unwrap_or_else(|| g.owned.title.clone());
+                        let mut r = report::build(src, &q, Some(&g.owned.dir));
+                        // The page's own field (not in vrmods/1): a mod launcher to start the game through.
+                        r["modLaunchers"] = json!(library::mod_launchers(&g.owned.dir).iter().map(|p| p.display().to_string()).collect::<Vec<_>>());
+                        // A game given by hand: its entry, for the page to show and edit.
+                        if g.owned.store == "manual" {
+                            r["manual"] = manual::find(&g.owned.identity).map(|m| m.to_json()).unwrap_or(Value::Null);
+                            r["modLaunchers"] = json!([]);
+                        }
+                        r
+                    }
+                    None => json!({ "loading": true }),
+                })
+            });
+            json_reply(&mut s, &v.unwrap_or_else(|| json!({ "error": "unknown game" })))
+        }
+        // A MyUEVR profile put into UEVR's folder for this game's Unreal executable (the old one kept aside).
+        ("POST", r) if r.starts_with("api/import/") => {
+            let id = query.split('&').find_map(|kv| kv.strip_prefix("profile=")).unwrap_or("").to_string();
+            let src = state.sources.lock().unwrap().clone();
+            let v = index(&r[11..]).and_then(|n| {
+                with_game(n, &mut |g| {
+                    let Some(src) = &src else { return json!({ "ok": false, "error": "sources not read yet" }) };
+                    let t = norm(&g.owned.title);
+                    let profile = src
+                        .uevr
+                        .iter()
+                        .filter(|u| (g.owned.app_id.is_some() && u.app_id == g.owned.app_id) || norm(&u.name) == t)
+                        .flat_map(|u| u.profiles.iter())
+                        .find(|p| p.id == id);
+                    let Some(p) = profile else { return json!({ "ok": false, "error": "unknown profile" }) };
+                    let Some(archive) = p.archives.first() else { return json!({ "ok": false, "error": "this profile is downloaded elsewhere, by hand" }) };
+                    let Some(exe) = uevr::find_shipping_exe(&g.owned.dir) else {
+                        return json!({ "ok": false, "error": "no Unreal *-Win64-Shipping.exe in the game's folder" });
+                    };
+                    match uevr::import(archive, &uevr::exe_stem(&exe), &uevr::uevr_root(), false) {
+                        Ok(i) => json!({ "ok": true, "target": i.target.display().to_string(), "files": i.files,
+                            "backup": i.backup.map(|b| b.display().to_string()), "paks": i.paks }),
+                        Err(e) => json!({ "ok": false, "error": e }),
+                    }
+                })
+            });
+            json_reply(&mut s, &v.unwrap_or_else(|| json!({ "ok": false, "error": "unknown game" })))
+        }
+        ("GET", "api/uevr") => json_reply(&mut s, &settings::uevr_dirs()),
+        ("POST", "api/uevr") => {
+            let p: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let mut errors = serde_json::Map::new();
+            for (kind, _, _) in settings::UEVR_KINDS {
+                if let Some(d) = p[kind].as_str() {
+                    if let Err(e) = settings::set_uevr_dir(kind, d) {
+                        errors.insert(kind.to_string(), json!(e));
+                    }
+                }
+            }
+            json_reply(&mut s, &json!({ "ok": errors.is_empty(), "errors": errors, "uevr": settings::uevr_dirs() }))
+        }
+        // Free games (free.rs) and Free Game Claimer, the browser extension that claims them.
+        ("GET", "api/free") | ("POST", "api/free/refresh") => {
+            let mut v = free::list(method == "POST");
+            v["browser"] = json!(browser());
+            v["installed"] = json!(free::installed());
+            v["chromePage"] = json!(free::CHROME_PAGE);
+            v["firefoxPage"] = json!(free::FIREFOX_PAGE);
+            json_reply(&mut s, &v)
+        }
+        ("POST", "api/free/browser") => {
+            let p: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let v = match settings::set_program("freeGamesBrowser", p["path"].as_str().unwrap_or("")) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            };
+            json_reply(&mut s, &v)
+        }
+        ("POST", "api/free/claimer") => {
+            let v = match free::open_claimer(&browser()) {
+                Ok(url) => json!({ "ok": true, "url": url }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            };
+            json_reply(&mut s, &v)
+        }
+        // Steam sales of the games with a VR mod: made in the background (a few requests to Steam), then kept.
+        ("GET", "api/sales") | ("POST", "api/sales/refresh") => {
+            let force = method == "POST";
+            let have = state.sales.lock().unwrap().clone();
+            let v = match have {
+                Some(v) if !force => v,
+                _ => {
+                    start_sales(state, force);
+                    json!({ "loading": true })
+                }
+            };
+            json_reply(&mut s, &v)
+        }
+        // Games outside the stores: added or edited (with its id), or removed; the list is built again.
+        ("POST", "api/manual") | ("POST", "api/manual/remove") => {
+            let p: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let res = if route == "api/manual" {
+                manual::save(manual::Manual::from_json(&p)).map(|m| json!({ "ok": true, "id": m.id }))
+            } else {
+                manual::remove(p["id"].as_str().unwrap_or("")).map(|()| json!({ "ok": true }))
+            };
+            let v = match res {
+                Ok(v) => {
+                    if let Some(src) = state.sources.lock().unwrap().clone() {
+                        rebuild(state, &src);
+                    }
+                    v
+                }
+                Err(e) => json!({ "ok": false, "error": e }),
+            };
+            json_reply(&mut s, &v)
+        }
+        _ => respond(&mut s, "404 Not Found", "text/plain", b"not found"),
+    }
+}
+
+// A URL query value: everything but unreserved characters percent-encoded (UTF-8 bytes).
+fn query_value(v: &str) -> String {
+    v.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+// game: a Steam appid or a title; dir: the game's folder. The page opens on that game's page (see docs/INTERFACE.md).
+pub fn serve(open: Open, game: Option<String>, dir: Option<&std::path::Path>) -> Result<(), String> {
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let state = Arc::new(State { token: token(), host: format!("127.0.0.1:{port}"), sources: Mutex::new(None), games: Mutex::new(None),
+        sales: Mutex::new(None), sales_busy: std::sync::atomic::AtomicBool::new(false) });
+    let url = format!("http://127.0.0.1:{port}/{}/", state.token);
+    println!("VR-mod manager: {url}");
+    let _ = std::io::stdout().flush();
+    let _ = std::fs::write(net::home().join("ui-url.txt"), &url);
+    let st = state.clone();
+    std::thread::spawn(move || load(st));
+    let mut first = url.clone();
+    let wanted: Vec<String> = [game.filter(|g| !g.trim().is_empty()).map(|g| format!("game={}", query_value(g.trim()))),
+        dir.map(|d| format!("dir={}", query_value(&d.display().to_string())))].into_iter().flatten().collect();
+    if !wanted.is_empty() {
+        first = format!("{url}?{}", wanted.join("&"));
+        println!("game page: {first}");
+    }
+    let accept = move || {
+        for conn in listener.incoming().flatten() {
+            let st = state.clone();
+            std::thread::spawn(move || handle(&st, conn));
+        }
+    };
+    match open {
+        // The app's own window (a double-click): the page in WebView2, the program ends when it is closed.
+        Open::Window => {
+            std::thread::spawn(accept);
+            window(&first)
+        }
+        Open::Browser => {
+            let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &first]).spawn();
+            accept();
+            Ok(())
+        }
+        Open::None => {
+            accept();
+            Ok(())
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Open {
+    Window,
+    Browser,
+    None,
+}
+
+fn window(url: &str) -> Result<(), String> {
+    use tao::dpi::LogicalSize;
+    use tao::event::{Event, WindowEvent};
+    use tao::event_loop::{ControlFlow, EventLoop};
+    use tao::window::WindowBuilder;
+    let event_loop = EventLoop::new();
+    let icon = tao::window::Icon::from_rgba(include_bytes!("../assets/icon-64.rgba").to_vec(), 64, 64).ok();
+    let win = WindowBuilder::new()
+        .with_title("VR-mod manager")
+        .with_window_icon(icon)
+        .with_inner_size(LogicalSize::new(1400.0, 900.0))
+        .build(&event_loop)
+        .map_err(|e| e.to_string())?;
+    // 21/12: a link that opens a new window (target=_blank: a mod's page, a store's page) goes to the default browser.
+    let view = wry::WebViewBuilder::new()
+        .with_url(url)
+        .with_new_window_req_handler(|u, _| {
+            if u.starts_with("https://") || u.starts_with("http://") {
+                let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &u]).spawn();
+            }
+            wry::NewWindowResponse::Deny
+        })
+        .build(&win)
+        .map_err(|e| format!("WebView2: {e}"))?;
+    event_loop.run(move |event, _, flow| {
+        let _ = &view;
+        *flow = ControlFlow::Wait;
+        if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = event {
+            *flow = ControlFlow::Exit;
+        }
+    })
+}

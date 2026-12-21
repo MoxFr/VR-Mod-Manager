@@ -1,0 +1,18 @@
+[package]
+name = "vrmods"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "VR Mods Assistant: what a PC game needs to be played in VR (UEVR profiles and builds, R.E.A.L. VR, other VR mods)"
+
+[dependencies]
+regex = "1"
+serde_json = "1"
+tao = "=0.35.3"
+wry = "=0.55.1"
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = 2

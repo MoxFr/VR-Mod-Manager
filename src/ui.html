@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VR-mod manager</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { --bg: #0d1117; --card: #161b22; --line: #2a3140; --text: #e6edf3; --dim: #8b949e; --acc: #3fa9f5; --ok: #3fb950; --warn: #d29922; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 14px 20px; background: #0d1117ee; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0 12px 0 0; font-weight: 600; }
+  input[type=search], input[type=text] { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 10px; min-width: 220px; }
+  label.chk { color: var(--dim); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  select { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px; }
+  .btn { background: var(--acc); color: #001018; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  .btn.ghost { background: transparent; color: var(--acc); border: 1px solid var(--line); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  #count { color: var(--dim); margin-left: auto; }
+  #uevrBtn { background: #238636; color: #fff; }
+  #uevrBtn.missing, #claimer.missing { background: #da3633; color: #fff; }
+  #claimer { background: #238636; color: #fff; }
+  .uevr-row { margin: 14px 0; }
+  .uevr-row input { width: 100%; margin: 6px 0; }
+  .uevr-row .st { font-size: 12px; }
+  main { padding: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; transition: transform .12s, border-color .12s; display: flex; flex-direction: column; }
+  .card:hover { transform: translateY(-2px); border-color: var(--acc); }
+  .art { aspect-ratio: 2 / 3; background: #1f2633 center / cover no-repeat; display: flex; align-items: flex-end; }
+  .art.square { aspect-ratio: 1; background-size: contain; background-color: #202a3a; }
+  .art .noimg { padding: 12px; font-weight: 600; color: var(--dim); }
+  .meta { padding: 9px 10px 11px; display: flex; flex-direction: column; gap: 6px; }
+  .title { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #233044; color: #b6d4f2; }
+  .tag.uevr { background: #1c3a2a; color: #8ee0a7; }
+  .tag.rvr { background: #3a2f1c; color: #f0c674; }
+  .tag.store { background: transparent; border: 1px solid var(--line); color: var(--dim); }
+  #state { padding: 40px; color: var(--dim); text-align: center; grid-column: 1 / -1; }
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; width: min(760px, 94vw); max-height: 88vh; padding: 0; }
+  dialog::backdrop { background: #000a; }
+  .dlg { display: grid; grid-template-columns: 180px 1fr; gap: 18px; padding: 20px; }
+  .dlg .art { border-radius: 10px; }
+  .dlg h2 { margin: 0 0 6px; font-size: 18px; }
+  .row { margin: 8px 0; }
+  .row b { color: var(--dim); font-weight: 600; display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .dim { color: var(--dim); }
+  a { color: var(--acc); }
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  #msg { margin-top: 10px; }
+  .ok { color: var(--ok); } .err { color: #f85149; }
+  ul { margin: 4px 0; padding-left: 18px; }
+  @media (max-width: 720px) { .dlg { grid-template-columns: 1fr; } .dlg > .art { max-width: 200px; } }
+  .dlg > div { min-width: 0; overflow-wrap: anywhere; }
+  .tabs { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+  .tabs button { background: transparent; border: 0; color: var(--dim); padding: 6px 12px; border-radius: 7px; cursor: pointer; font-weight: 600; }
+  .tabs button.on { background: var(--acc); color: #001018; }
+  body.sales .lib, body.free .lib, body:not(.sales) .sal, body:not(.free) .fre { display: none !important; }
+  .gear { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 50%; width: 36px; height: 36px; font-size: 19px; line-height: 1; cursor: pointer; padding: 0; }
+  .gear:hover { border-color: var(--acc); color: var(--acc); }
+  .tag.shop { background: #10161f; border: 1px solid var(--line); color: var(--text); }
+  .tag.gp { background: #13361b; color: #7ee08a; }
+  .tag.soon { background: #3a2f1c; color: #f0c674; }
+  body.free main { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .sale { text-decoration: none; color: inherit; }
+  .sale .cap { aspect-ratio: 460 / 215; background: #1f2633; position: relative; display: flex; align-items: flex-end; }
+  .sale .cap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .sale .cap .noimg { padding: 12px; font-weight: 600; color: var(--dim); }
+  .sale .off { position: absolute; top: 8px; left: 8px; background: #4c6b22; color: #beee11; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 15px; }
+  .sale .price { display: flex; gap: 8px; align-items: baseline; }
+  .sale .price s { color: var(--dim); font-size: 12px; }
+  .sale .price b { color: #beee11; font-size: 15px; }
+  .tag.own { background: #2d2340; color: #c9b3f5; }
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="icon.png" alt="" style="width:28px;height:28px;vertical-align:-7px;margin-right:8px">VR-mod manager</h1>
+  <div class="tabs"><button id="tabLib" class="on">Mes jeux</button><button id="tabSales">Soldes</button><button id="tabFree">Free games</button></div>
+  <input type="search" id="q" placeholder="Chercher un jeu">
+  <select id="saleShop" class="sal" title="Boutique"><option value="">Toutes les boutiques</option><option value="steam">Steam</option><option value="gog">GOG</option><option value="gamepass">Game Pass (Microsoft Store)</option><option value="epic">Epic Games Store</option></select>
+  <select id="saleMod" class="sal" title="Mod VR"><option value="">Tous les mods VR</option><option value="realvr">R.E.A.L. VR</option><option value="uevr">UEVR</option><option value="others">Autres mods</option></select>
+  <select id="saleMin" class="sal" title="Remise minimale"><option value="0">Toute remise</option><option value="50">−50 % ou plus</option><option value="75">−75 % ou plus</option><option value="90">−90 % ou plus</option></select>
+  <label class="chk sal" title="Jeux installés, bibliothèque Steam de ce PC, jeux Epic du lanceur"><input type="checkbox" id="saleNotOwned" checked> Masquer les jeux déjà possédés</label>
+  <button class="btn ghost sal" id="saleRefresh" title="Redemander les prix aux boutiques (sinon toutes les 6 heures)">Actualiser les prix</button>
+  <button class="btn ghost fre" id="freeRefresh">Actualiser</button>
+  <select id="store" class="lib"><option value="">Toutes les boutiques</option><option value="steam">Steam</option><option value="gamepass">Game Pass</option><option value="epic">Epic</option><option value="gog">GOG</option><option value="manual">Hors boutique</option></select>
+  <label class="chk lib"><input type="checkbox" id="onlyMods" checked> Avec mods VR seulement</label>
+  <button class="btn ghost lib" id="manualAdd" title="Un jeu hors des boutiques : émulateur avec son portage VR, jeu installé à la main">Ajouter un jeu…</button>
+  <span id="count"></span>
+  <button class="btn missing" id="uevrBtn" title="Dossiers des deux versions d’UEVR">UEVR</button>
+  <button class="btn missing" id="claimer" title="Free Game Claimer : l’extension de navigateur qui récupère les jeux gratuits sur vos comptes (Epic, Steam, GOG, IndieGala, Prime Gaming)">Free Game Claimer</button>
+  <button class="gear" id="settings" title="Réglages : navigateur de Free Game Claimer, langue">⚙</button>
+</header>
+<main id="grid"><div id="state">Lecture de vos bibliothèques et des catalogues de mods…</div></main>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<dialog id="cfg"><div style="padding:20px">
+  <h2 style="margin-top:0">Réglages</h2>
+  <input type="hidden" id="fov">
+  <div class="uevr-row"><b>Free Game Claimer</b> <span class="dim">· le navigateur où l’extension est installée (chrome.exe, msedge.exe, brave.exe ou firefox.exe) ; l’onglet Free games l’ouvre</span>
+  <input type="text" id="fgcBrowser"><div class="st dim" id="fgcState"></div></div>
+  <div class="uevr-row"><b>Langue</b> <span class="dim">· français si Windows est en français, anglais sinon</span><br>
+  <select id="langSel"><option value="auto">Automatique (langue de Windows)</option><option value="fr">Français</option><option value="en">English</option></select></div>
+  <div class="actions"><button class="btn" id="fovSave">Enregistrer</button><button class="btn ghost" id="fovClose">Fermer</button><span id="fovMsg"></span></div>
+</div></dialog>
+
+<dialog id="manDlg"><div style="padding:20px;min-width:560px">
+  <h2 style="margin-top:0" id="manHead">Jeu hors boutique</h2>
+  <p class="dim">Un jeu qu’aucune boutique ne connaît. Rien n’est écrit dans son dossier : la fiche reste dans le manager.</p>
+  <div class="uevr-row"><b>Titre</b><input type="text" id="manTitle"></div>
+  <div class="uevr-row"><b>Dossier du jeu</b><input type="text" id="manDir" placeholder="ex. D:\Games\Farpoint"></div>
+  <div class="uevr-row"><b>Programme qui le lance</b> <span class="dim">(.exe, ou .bat / .cmd lancé par cmd.exe)</span><input type="text" id="manProg"></div>
+  <input type="hidden" id="manGame">
+  <div class="uevr-row"><b>Arguments</b> <span class="dim">(facultatif ; "…" pour un chemin avec des espaces)</span><input type="text" id="manArgs"></div>
+  <div class="uevr-row"><b>Mod VR</b> <span class="dim">(facultatif)</span><input type="text" id="manMod" placeholder="ex. Farpoint PC VR"></div>
+  <div class="uevr-row"><b>Page du mod</b> <span class="dim">(facultatif, https://…)</span><input type="text" id="manSrc"></div>
+  <div class="uevr-row"><b>Note</b> <span class="dim">(facultatif)</span><input type="text" id="manNote"></div>
+  <input type="hidden" id="manCover"><input type="hidden" id="manBanner"><input type="hidden" id="manShot">
+  <div class="actions"><button class="btn" id="manSave">Enregistrer</button><button class="btn ghost" id="manDel" style="display:none">Retirer de la liste</button><button class="btn ghost" id="manClose">Fermer</button><span id="manMsg"></span></div>
+</div></dialog>
+
+<dialog id="uevrDlg"><div style="padding:20px">
+  <h2 style="margin-top:0">UEVR</h2>
+  <p class="dim">Les profils demandent l’une de ces deux versions. Téléchargez chacune depuis ses releases GitHub, décompressez-la dans son propre dossier, puis indiquez ce dossier (celui qui contient UEVRBackend.dll).</p>
+  <div class="uevr-row"><b>UEVR Nightly (praydog)</b> · <a href="https://github.com/praydog/UEVR-nightly/releases" target="_blank" rel="noopener noreferrer">github.com/praydog/UEVR-nightly/releases</a>
+    <input type="text" id="uevrNightly" placeholder="ex. D:\UEVR\Nightly"><div class="st" id="stNightly"></div></div>
+  <div class="uevr-row"><b>UEVR joeyhodge</b> · <a href="https://github.com/joeyhodge/UEVR/releases" target="_blank" rel="noopener noreferrer">github.com/joeyhodge/UEVR/releases</a>
+    <input type="text" id="uevrJoey" placeholder="ex. D:\UEVR\joeyhodge"><div class="st" id="stJoey"></div></div>
+  <div class="actions"><button class="btn" id="uevrSave">Enregistrer</button><button class="btn ghost" id="uevrClose">Fermer</button><span id="uevrMsg"></span></div>
+</div></dialog>
+
+<script>
+const B = location.pathname;
+// ---- Languages (21/12): French, or English for every other Windows language (the setting can force one). The page is
+// written in French; in English every text shown is translated as it appears (exact texts, then patterns).
+const LANG = document.documentElement.lang === 'en' ? 'en' : 'fr';
+const EN = {
+  'Mes jeux': 'My games', 'Soldes': 'Sales', 'Chercher un jeu': 'Search a game', 'Boutique': 'Store',
+  'Toutes les boutiques': 'All stores', 'Tous les mods VR': 'All VR mods', 'Autres mods': 'Other mods',
+  'Remise minimale': 'Minimum discount', 'Toute remise': 'Any discount',
+  'Jeux installés, bibliothèque Steam de ce PC, jeux Epic du lanceur': 'Installed games, this PC’s Steam library, the Epic launcher’s games',
+  'Masquer les jeux déjà possédés': 'Hide games I already own',
+  'Redemander les prix aux boutiques (sinon toutes les 6 heures)': 'Ask the stores again (otherwise every 6 hours)',
+  'Actualiser les prix': 'Refresh prices', 'Actualiser': 'Refresh', 'Hors boutique': 'Outside the stores',
+  'Avec mods VR seulement': 'With VR mods only', 'Ajouter un jeu…': 'Add a game…',
+  'Un jeu hors des boutiques : émulateur avec son portage VR, jeu installé à la main': 'A game outside the stores: an emulator with its VR port, a game installed by hand',
+  'UEVR Nightly et joeyhodge renseignés': 'UEVR Nightly and joeyhodge set',
+  'Chemin d’UEVR Nightly et/ou joeyhodge à renseigner': 'UEVR Nightly and/or joeyhodge folder to set',
+  'Dossiers des deux versions d’UEVR': 'Folders of the two UEVR builds',
+  'Free Game Claimer : l’extension de navigateur qui récupère les jeux gratuits sur vos comptes (Epic, Steam, GOG, IndieGala, Prime Gaming)': 'Free Game Claimer: the browser extension that claims free games on your accounts (Epic, Steam, GOG, IndieGala, Prime Gaming)',
+  'Réglages : navigateur de Free Game Claimer, langue': 'Settings: Free Game Claimer’s browser, language',
+  'Réglages': 'Settings', 'Langue': 'Language', 'Automatique (langue de Windows)': 'Automatic (Windows language)',
+  '· le navigateur où l’extension est installée (chrome.exe, msedge.exe, brave.exe ou firefox.exe) ; l’onglet Free games l’ouvre': '· the browser where the extension is installed (chrome.exe, msedge.exe, brave.exe or firefox.exe); the button opens it there',
+  '· français si Windows est en français, anglais sinon': '· French when Windows is in French, English otherwise',
+  'Enregistrer': 'Save', 'Enregistré': 'Saved', 'Fermer': 'Close',
+  'Jeu hors boutique': 'Game outside the stores', 'Ajouter un jeu hors boutique': 'Add a game outside the stores',
+  'Un jeu qu’aucune boutique ne connaît. Rien n’est écrit dans son dossier : la fiche reste dans le manager.': 'A game no store knows. Nothing is written in its folder: its entry stays in the manager.',
+  'Titre': 'Title', 'Dossier du jeu': 'Game folder', 'Programme qui le lance': 'Program that starts it',
+  '(.exe, ou .bat / .cmd lancé par cmd.exe)': '(.exe, or .bat / .cmd run by cmd.exe)', 'Programme du jeu': 'Game program',
+  'Arguments': 'Arguments', '(facultatif ; "…" pour un chemin avec des espaces)': '(optional; "…" for a path with spaces)',
+  'Mod VR': 'VR mod', '(facultatif)': '(optional)', 'Page du mod': 'Mod page', '(facultatif, https://…)': '(optional, https://…)',
+  'Vignette': 'Thumbnail', '(bibliothèque, format large)': '(library, wide)', 'Bannière': 'Banner', '(page du jeu)': '(game page)',
+  'Capture du jeu': 'Game screenshot', '(sous les zones de la page Foveation)': '(under the zones of the Foveation page)',
+  'Retirer de la liste': 'Remove from the list', 'Modifier': 'Edit',
+  'Les profils demandent l’une de ces deux versions. Téléchargez chacune depuis ses releases GitHub, décompressez-la dans son propre dossier, puis indiquez ce dossier (celui qui contient UEVRBackend.dll).': 'Profiles ask for one of these two builds. Download each from its GitHub releases, unzip it into its own folder, then give that folder (the one holding UEVRBackend.dll).',
+  'UEVRBackend.dll et openxr_loader.dll trouvés': 'UEVRBackend.dll and openxr_loader.dll found',
+  'UEVRBackend.dll ou openxr_loader.dll introuvable dans ce dossier': 'UEVRBackend.dll or openxr_loader.dll not found in this folder',
+  'non renseigné': 'not set', 'ex. D:\\Games\\Farpoint': 'e.g. D:\\Games\\Farpoint', 'ex. Farpoint PC VR': 'e.g. Farpoint PC VR',
+  'ex. D:\\UEVR\\Nightly': 'e.g. D:\\UEVR\\Nightly', 'ex. D:\\UEVR\\joeyhodge': 'e.g. D:\\UEVR\\joeyhodge',
+  'page': 'page', 'sans tag': 'no tag', 'délai': 'delay', 'aucun': 'none', 'version': 'build', 'Bientôt disponible': 'Coming soon',
+  'Ajouter à Foveal (bientôt)': 'Add to Foveal (coming soon)',
+  'Remplace son lancement, son tag de mod et sa version d’UEVR ; garde ses autres réglages': 'Replaces its launch, its mod tag and its UEVR build; keeps its other settings',
+  'Lancer par': 'Start through', 'Profils UEVR (MyUEVR)': 'UEVR profiles (MyUEVR)', 'Installer dans UEVR': 'Install into UEVR',
+  'existe pour ce jeu': 'exists for this game', 'non répertorié': 'not listed', 'page du créateur': 'creator’s page', 'Mods connus': 'Known mods',
+  'page du mod': 'mod page', 'site (chercher le jeu)': 'site (search the game)', 'téléchargement de l’auteur': 'author’s download',
+  'notes du Hub': 'Hub notes', 'pas d’avis MyUEVR': 'no MyUEVR verdict', '· le .zip : voir Profils UEVR': '· the .zip: see UEVR profiles',
+  'Aucun mod VR connu pour ce jeu.': 'No known VR mod for this game.', 'Aucun détail de mod VR trouvé.': 'No VR mod details found.',
+  'Fiche du jeu : ses mods VR, ses offres': 'Game page: its VR mods, its offers', 'Aussi inclus dans le PC Game Pass': 'Also in PC Game Pass',
+  'En solde': 'On sale', 'page Steam': 'Steam page', 'Page Steam': 'Steam page', 'page de l’offre': 'offer page',
+  'page Steam (prix normal)': 'Steam page (full price)', 'Gratuit': 'Free', 'Bientôt': 'Soon', 'Possédé': 'Owned',
+  'Lecture des sources…': 'Reading the sources…', 'Lecture des mods VR…': 'Reading the VR mods…',
+  'Lecture de vos bibliothèques et des catalogues de mods…': 'Reading your libraries and the mod catalogues…',
+  'Prix demandés à Steam pour chaque jeu à mod VR (une minute la première fois)…': 'Asking the stores for the price of each game with a VR mod (a minute or two the first time)…',
+  'Jeux gratuits demandés à Epic, Steam et GOG…': 'Asking Epic, Steam and GOG for free games…', 'Aucun jeu gratuit pour le moment.': 'No free game right now.',
+  'Aucun jeu à mod VR en solde avec ces filtres.': 'No game with a VR mod on sale with these filters.',
+  'Ajout en cours…': 'Adding…', 'Mise à jour…': 'Updating…', 'Téléchargement et installation…': 'Downloading and installing…',
+  'Extension pas encore installée :': 'Extension not installed yet:',
+  'Free Game Claimer pas trouvé dans Chrome, Edge ou Brave': 'Free Game Claimer not found in Chrome, Edge or Brave',
+  'navigateur introuvable : indiquez-le dans les réglages (engrenage)': 'browser not found: set it in the settings (gear)',
+  'dossier du jeu introuvable': 'game folder not found', 'programme introuvable (un .exe, .bat ou .cmd)': 'program not found (an .exe, .bat or .cmd)',
+  'programme du jeu introuvable (un .exe)': 'game program not found (an .exe)', 'programme du jeu introuvable': 'game program not found',
+  'jeu introuvable dans la liste': 'game not found in the list', 'sources pas encore lues': 'sources not read yet',
+  'dossier de cette version d’UEVR non renseigné (bouton UEVR)': 'this UEVR build’s folder is not set (UEVR button)',
+  'lanceur introuvable dans le dossier du jeu': 'launcher not found in the game folder',
+  'Retirer ce jeu de la liste du manager ? (Rien n’est supprimé sur le disque.)': 'Remove this game from the manager’s list? (Nothing is deleted on disk.)',
+};
+const EN_RE = [
+  [/^(\d+) \/ (\d+) jeux installés$/, '$1 / $2 installed games'],
+  [/^UEVR · (\d+) profil(s?)$/, 'UEVR · $1 profile$2'], [/^(\d+) autre(s?)$/, '$1 other$2'],
+  [/^−(\d+) % ou plus$/, '−$1 % or more'],
+  [/^(\d+) offres · (\d+) jeux à mod VR suivis · prix du (.+)$/, '$1 offers · $2 games with a VR mod tracked · prices of $3'],
+  [/^(\d+) gratuits maintenant · (.*)$/, (m, a, b) => `${a} free now · ${tr(b)}`],
+  [/^Free Game Claimer installé dans (.+)$/, 'Free Game Claimer installed in $1'],
+  [/^Gratuit jusqu’au (.+)$/, 'Free until $1'], [/^À partir du (.+)$/, 'From $1'],
+  [/^Extension trouvée dans (.+)\.$/, 'Extension found in $1.'], [/^Voir l’offre \((.+)\)$/, 'See the offer ($1)'],
+  [/^Aucun jeu avec un mod VR connu\.$/, 'No game with a known VR mod.'], [/^Aucun jeu\.$/, 'No game.'],
+  [/^Prix Steam indisponibles : (.*)$/, 'Prices unavailable: $1'], [/^Mod VR : (.*)$/, 'VR mod: $1'],
+  [/^Lancé par (.*?)(?: · jeu suivi : (.*))?$/, (m, a, b) => `Started by ${a}${b ? ' · followed game: ' + b : ''}`],
+  [/^Profil UEVR déjà installé pour (.+)$/, 'UEVR profile already installed for $1'],
+  [/^Profil UEVR pas encore installé pour (.+)$/, 'UEVR profile not installed yet for $1'],
+  [/^Build : (.*)$/, 'Build: $1'], [/^(.+) \(lanceur du mod\)$/, '$1 (mod launcher)'], [/^le jeu \((.+)\)$/, 'the game ($1)'],
+  [/^(.+) : un fichier PNG ou JPEG, par son chemin complet$/, '$1: a PNG or JPEG file, by its full path'],
+  [/^Navigateur : (.*)$/, (m, a) => 'Browser: ' + tr(a)], [/^Refusé : (.*)$/, (m, a) => 'Refused: ' + tr(a)], [/^Échec : (.*)$/, (m, a) => 'Failed: ' + tr(a)],
+  [/^Installé : (\d+) fichier\(s\) dans (.*)$/, (m, a, b) => `Installed: ${a} file(s) in ${trParts(b)}`],
+];
+// Fragments inside a longer text (a mod's line, a status).
+const EN_PARTS = [[' · contrôles ', ' · controls '], ['existe pour ce jeu', 'exists for this game'], ['non répertorié', 'not listed'], [' · non installé', ' · not installed'], [' · installé', ' · installed'],
+  [' · runtime ', ' · runtime '], [' · ancien profil gardé : ', ' · old profile kept: '],
+  [' · fichiers .pak à placer selon les notes du profil : ', ' · .pak files to place as the profile’s notes say: '],
+  ['injecté après le démarrage', 'injected after start'], ['injecté après', 'injected after'], [', par le lanceur du mod', ', through the mod launcher'],
+  ['Un nouveau profil UEVR s’installe par « Installer dans UEVR ».', 'A new UEVR profile is installed with “Install into UEVR”.']];
+function trParts(t) { for (const [a, b] of EN_PARTS) t = t.split(a).join(b); return t; }
+function tr(t) {
+  if (LANG !== 'en' || !t) return t;
+  const k = t.trim();
+  if (!k) return t;
+  let v = EN[k];
+  if (v === undefined) for (const [r, x] of EN_RE) if (r.test(k)) { v = k.replace(r, x); break; }
+  if (v === undefined && EN_PARTS.some(([a]) => k.includes(a))) v = trParts(k);
+  return v === undefined ? t : t.replace(k, v);
+}
+function translate(root) {
+  if (LANG !== 'en' || !root) return;
+  if (root.nodeType === 3) { const v = tr(root.nodeValue); if (v !== root.nodeValue) root.nodeValue = v; return; }
+  if (root.nodeType !== 1 || root.nodeName === 'SCRIPT' || root.nodeName === 'STYLE') return;
+  for (const a of ['title', 'placeholder']) { const o = root.getAttribute(a); if (o) { const v = tr(o); if (v !== o) root.setAttribute(a, v); } }
+  for (const c of root.childNodes) translate(c);
+}
+if (LANG === 'en') {
+  translate(document.body);
+  new MutationObserver(ms => { for (const m of ms) { if (m.type === 'characterData') translate(m.target); else if (m.type === 'attributes') translate(m.target); else m.addedNodes.forEach(translate); } })
+    .observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder']});
+  const c = window.confirm.bind(window); window.confirm = t => c(tr(t));
+}
+let games = [], foveal = '', uevr = {};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const post = (p, body) => fetch(B + p, {method: 'POST', headers: {'x-vrmods': '1', 'content-type': 'application/json'}, body: body ? JSON.stringify(body) : ''}).then(r => r.json());
+const STORE = {steam: 'Steam', gamepass: 'Game Pass', epic: 'Epic', gog: 'GOG', manual: 'Hors boutique'};
+const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
+
+async function load() {
+  const r = await fetch(B + 'api/games').then(r => r.json());
+  if (r.loading) { setTimeout(load, 1000); return; }
+  games = r.games; foveal = r.foveal || ''; uevr = r.uevr || {}; uevrState();
+  render();
+  focusWanted();
+}
+// ?game=<Steam appid | title>&dir=<game folder> (vrmods ui --game ... --dir ...): open that game's page, else the list
+// searched for it. Matched by appid, then folder, then title.
+function focusWanted() {
+  const p = new URLSearchParams(location.search), want = (p.get('game') || '').trim(), dir = (p.get('dir') || '').trim();
+  if (!want && !dir) return;
+  history.replaceState(null, '', B);  // once: a reload shows the list
+  const norm = d => d.replace(/[\\/]+$/, '').replace(/\//g, '\\').toLowerCase();
+  const t = want.toLowerCase();
+  const g = (/^\d+$/.test(want) && games.find(x => String(x.appId ?? '') === want))
+    || (dir && games.find(x => norm(x.dir || '') === norm(dir)))
+    || (t && games.find(x => x.title.toLowerCase() === t));
+  if (g) { open(g.n); return; }
+  if (want && !/^\d+$/.test(want)) $('#q').value = want;
+  $('#onlyMods').checked = false;
+  render();
+}
+function tags(g) {
+  const m = g.mods, t = [];
+  if (m.uevr) t.push(`<span class="tag uevr">UEVR${m.uevrProfiles ? ' · ' + m.uevrProfiles + ' profil' + (m.uevrProfiles > 1 ? 's' : '') : ''}</span>`);
+  if (m.realvr) t.push('<span class="tag rvr">R.E.A.L. VR</span>');
+  if (m.others?.length) t.push(`<span class="tag">${m.others.length} autre${m.others.length > 1 ? 's' : ''}</span>`);
+  t.push(`<span class="tag store">${STORE[g.store] || g.store}</span>`);
+  return t.join('');
+}
+function art(g, cls = '') {
+  const square = g.store === 'gamepass' ? ' square' : '';
+  return g.image ? `<div class="art${square} ${cls}" style="background-image:url('${B}img/${g.n}')"></div>` : `<div class="art ${cls}"><span class="noimg">${esc(g.title)}</span></div>`;
+}
+function render() {
+  if (salesView) return;
+  const q = $('#q').value.toLowerCase(), st = $('#store').value, only = $('#onlyMods').checked;
+  const list = games.filter(g => (!q || g.title.toLowerCase().includes(q)) && (!st || g.store === st) && (!only || g.mods.any));
+  $('#count').textContent = `${list.length} / ${games.length} jeux installés`;
+  $('#grid').innerHTML = list.length ? list.map(g => `<div class="card" data-n="${g.n}">${art(g)}<div class="meta"><div class="title" title="${esc(g.title)}">${esc(g.title)}</div><div class="tags">${tags(g)}</div></div></div>`).join('')
+    : `<div id="state">Aucun jeu${only ? ' avec un mod VR connu' : ''}.</div>`;
+}
+const link = (url, label) => safeUrl(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : '';
+// A game's VR mods (UEVR, its profiles, R.E.A.L. VR, the catalogues' mods, the Hub's notes), for its page.
+function modRows(r) {
+  const u = r.uevr, rv = r.realvr, h = r.hub, mods = r.mods || [];
+  let body = '';
+  if (u) {
+    const b = u.recommendedBuild, ps = (u.profiles || []).slice(0, 6);
+    body += `<div class="row"><b>UEVR</b>${esc((u.tags || []).join(' · ') || 'pas d’avis MyUEVR')}`
+      + (b ? `<br>Build : ${esc(b.repo)} ${esc(b.tag)} — <span class="dim">${esc(b.note)}</span> ${link(b.url, 'page')}` : '')
+      + (u.shippingExe ? `<br><span class="dim">Profil UEVR ${u.profileInstalled ? 'déjà installé' : 'pas encore installé'} pour ${esc(u.shippingExe.split(/[\\/]/).pop())}</span>` : '') + '</div>';
+    if (ps.length) body += `<div class="row"><b>Profils UEVR (MyUEVR)</b><ul>${ps.map(p => `<li>${esc(p.author)} <span class="dim">(${esc((p.date || '').slice(0, 10))}) ${esc((p.description || '').slice(0, 140))}</span><br>`
+      + (p.downloads || []).map((d, i) => link(d, '⬇ ' + (p.archives[i] || '.zip'))).join(' ')
+      + (p.externalLinks || []).map(l => link(l, 'téléchargement de l’auteur')).join(' ')
+      + (p.archives?.length && u.shippingExe ? ` <button class="btn ghost" data-import="${esc(p.id)}">Installer dans UEVR</button>` : '') + '</li>').join('')}</ul><div id="impMsg" class="dim"></div></div>`;
+  }
+  if (rv) body += `<div class="row"><b>R.E.A.L. VR</b>${rv.listed ? 'existe pour ce jeu' : 'non répertorié'}${rv.installed === true ? ' · installé' : rv.installed === false ? ' · non installé' : ''}${rv.preferredApi ? ' · runtime ' + esc(rv.preferredApi) : ''} ${link(rv.creatorPage, 'page du créateur')}</div>`;
+  // A creator page that is only a site's home (uevr-profiles.com/) holds no file: said so, the .zip is in the profiles.
+  const page = m => { try { const x = new URL(m.creatorPage); return x.pathname.length > 1 || x.search ? link(m.creatorPage, 'page du mod') : link(m.creatorPage, 'site (chercher le jeu)'); } catch (e) { return ''; } };
+  if (mods.length) body += `<div class="row"><b>Mods connus</b><ul>${mods.map(m => `<li>${esc(m.name)} <span class="dim">· ${esc(m.author)} · ${esc(m.quality)} · contrôles ${esc(m.motionControls)} · ${esc(m.price)}</span> ${page(m)}${/^uevr/.test(m.framework) && u?.profiles?.length ? ' <span class="dim">· le .zip : voir Profils UEVR</span>' : ''}</li>`).join('')}</ul></div>`;
+  if (h) body += `<div class="row"><b>${esc(h.title)}</b><ul>${(h.needs || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${link(h.readme, 'notes du Hub')}</div>`;
+  return body;
+}
+async function open(n) {
+  const g = games.find(x => x.n === n);
+  $('#dlgBody').innerHTML = `${art(g)}<div><h2>${esc(g.title)}</h2><div class="tags">${tags(g)}</div><p class="dim">Lecture des sources…</p></div>`;
+  $('#dlg').showModal();
+  return openGame(g, n);
+}
+async function openGame(g, n) {
+  const r = await fetch(B + 'api/report/' + n).then(r => r.json());
+  const u = r.uevr;
+  let body = modRows(r);
+  if (!body) body = '<p class="dim">Aucun mod VR connu pour ce jeu.</p>';
+  // A game given by hand: its mod, its launch and a button to edit it.
+  const man = r.manual;
+  if (man) body += `<div class="row"><b>Hors boutique</b>${man.modName ? 'Mod VR : ' + esc(man.modName) + ' ' : ''}${link(man.modSource, 'page du mod')}`
+    + `<br><span class="dim">Lancé par ${esc(man.program)}${man.arguments ? ' ' + esc(man.arguments) : ''}${man.gameExe ? ' · jeu suivi : ' + esc(man.gameExe.split(/[\\/]/).pop()) : ''}</span>`
+    + (man.note ? `<br>${esc(man.note)}` : '')
+    + `<br><button class="btn ghost" id="manEdit">Modifier</button></div>`;
+  body += '<div class="actions"><button class="btn" disabled title="Bientôt disponible">Ajouter à Foveal (bientôt)</button><button class="btn ghost" id="close">Fermer</button></div>';
+  $('#dlgBody').innerHTML = `${art(g)}<div><h2>${esc(g.title)}</h2><div class="tags">${tags(g)}</div>${body}</div>`;
+  $('#close').onclick = () => $('#dlg').close();
+  if (man) $('#manEdit').onclick = () => { $('#dlg').close(); manualDlg(man); };
+  document.querySelectorAll('[data-import]').forEach(btn => btn.onclick = async () => {
+    btn.disabled = true; $('#impMsg').className = 'dim'; $('#impMsg').textContent = 'Téléchargement et installation…';
+    const a = await post(`api/import/${n}?profile=${encodeURIComponent(btn.dataset.import)}`).catch(e => ({ok: false, error: String(e)}));
+    $('#impMsg').className = a.ok ? 'ok' : 'err';
+    $('#impMsg').textContent = a.ok ? `Installé : ${a.files} fichier(s) dans ${a.target}${a.backup ? ' · ancien profil gardé : ' + a.backup : ''}${a.paks?.length ? ' · fichiers .pak à placer selon les notes du profil : ' + a.paks.join(', ') : ''}` : 'Échec : ' + a.error;
+    btn.disabled = false;
+  });
+}
+// Add (no entry) or edit a game outside the stores.
+let manId = '';
+const MAN = {title: '#manTitle', dir: '#manDir', program: '#manProg', arguments: '#manArgs', modName: '#manMod', modSource: '#manSrc', note: '#manNote', cover: '#manCover', banner: '#manBanner', shot: '#manShot', gameExe: '#manGame'};
+function manualDlg(m) {
+  manId = m?.id || '';
+  for (const [k, sel] of Object.entries(MAN)) $(sel).value = m?.[k] || '';
+  $('#manHead').textContent = manId ? 'Modifier ' + (m.title || 'le jeu') : 'Ajouter un jeu hors boutique';
+  $('#manDel').style.display = manId ? '' : 'none';
+  $('#manMsg').textContent = '';
+  $('#manDlg').showModal();
+}
+$('#manualAdd').onclick = () => manualDlg(null);
+$('#manClose').onclick = () => $('#manDlg').close();
+$('#manSave').onclick = async () => {
+  const body = {id: manId};
+  for (const [k, sel] of Object.entries(MAN)) body[k] = $(sel).value;
+  const r = await post('api/manual', body).catch(e => ({ok: false, error: String(e)}));
+  $('#manMsg').className = r.ok ? 'ok' : 'err';
+  $('#manMsg').textContent = r.ok ? 'Enregistré' : r.error;
+  if (r.ok) { manId = r.id; $('#manDel').style.display = ''; await load(); }
+};
+$('#manDel').onclick = async () => {
+  if (!confirm('Retirer ce jeu de la liste du manager ? (Rien n’est supprimé sur le disque.)')) return;
+  const r = await post('api/manual/remove', {id: manId}).catch(e => ({ok: false, error: String(e)}));
+  if (r.ok) { $('#manDlg').close(); await load(); } else { $('#manMsg').className = 'err'; $('#manMsg').textContent = r.error; }
+};
+$('#grid').addEventListener('click', e => {
+  const c = e.target.closest('.card'); if (!c) return;
+  if (c.dataset.sale !== undefined) { if (!$('#dlg').open) openSale(+c.dataset.sale); } else if (c.dataset.n !== undefined) open(+c.dataset.n);
+});
+['#q', '#store', '#onlyMods'].forEach(s => $(s).addEventListener('input', render));
+
+// Sales: every game a VR mod is known for (MyUEVR, PCVR Central) on sale now on Steam, GOG, the Microsoft Store (PC Game Pass
+// games) or the Epic Games Store. Free games: Epic, Steam, GOG; Free Game Claimer (a browser extension) claims them.
+let sales = null, salesView = false, view = 'lib', free = null;
+function setView(v) {
+  view = v; salesView = v !== 'lib';
+  document.body.classList.remove('sales', 'free'); if (v !== 'lib') document.body.classList.add(v);
+  $('#tabLib').classList.toggle('on', v === 'lib'); $('#tabSales').classList.toggle('on', v === 'sales'); $('#tabFree').classList.toggle('on', v === 'free');
+  if (v === 'sales') { if (!sales) loadSales(false); else renderSales(); }
+  else if (v === 'free') { if (!free) loadFree(false); else renderFree(); }
+  else render();
+}
+const SHOP = {steam: 'Steam', gog: 'GOG', gamepass: 'Microsoft Store', epic: 'Epic'};
+async function loadFree(force) {
+  free = null;
+  $('#grid').innerHTML = '<div id="state">Jeux gratuits demandés à Epic, Steam et GOG…</div>';
+  free = force ? await post('api/free/refresh') : await fetch(B + 'api/free').then(r => r.json());
+  if (view === 'free') renderFree();
+}
+function renderFree() {
+  if (!free) return;
+  const q = $('#q').value.toLowerCase();
+  const list = free.games.filter(g => !q || g.title.toLowerCase().includes(q));
+  const ext = free.installed?.length ? `Free Game Claimer installé dans ${free.installed.join(', ')}` : 'Free Game Claimer pas trouvé dans Chrome, Edge ou Brave';
+  $('#count').textContent = `${list.filter(g => !g.upcoming).length} gratuits maintenant · ${ext}`;
+  const day = d => d ? new Date(d).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'}) : '';
+  $('#grid').innerHTML = list.length ? list.map(g => {
+    const t = [`<span class="tag shop">${SHOP[g.shop] || g.shop}</span>`];
+    if (g.upcoming) t.push(`<span class="tag soon">À partir du ${day(g.from)}</span>`);
+    else if (g.until) t.push(`<span class="tag gp">Gratuit jusqu’au ${day(g.until)}</span>`);
+    return `<a class="card sale" href="${esc(safeUrl(g.url))}" target="_blank" rel="noopener noreferrer"><div class="cap"><span class="noimg">${esc(g.title)}</span>${safeUrl(g.image) ? `<img loading="lazy" alt="" src="${esc(g.image)}" onerror="this.remove()">` : ''}<span class="off">${g.upcoming ? 'Bientôt' : 'Gratuit'}</span></div>`
+      + `<div class="meta"><div class="title" title="${esc(g.title)}">${esc(g.title)}</div><div class="price">${g.price && !/^0([.,]0+)?\s*(€|\$)?$/.test(String(g.price).trim()) ? `<s>${esc(g.price)}</s>` : ''}<b>0 €</b></div><div class="tags">${t.join('')}</div></div></a>`;
+  }).join('') : '<div id="state">Aucun jeu gratuit pour le moment.</div>';
+}
+async function loadSales(force) {
+  sales = null;
+  $('#grid').innerHTML = '<div id="state">Prix demandés à Steam pour chaque jeu à mod VR (une minute la première fois)…</div>';
+  $('#count').textContent = '';
+  let r = force ? await post('api/sales/refresh') : await fetch(B + 'api/sales').then(r => r.json());
+  while (r.loading) {
+    await new Promise(ok => setTimeout(ok, 1500));
+    r = await fetch(B + 'api/sales').then(r => r.json());
+  }
+  sales = r;
+  if (salesView) renderSales();
+}
+function renderSales() {
+  if (!sales) return;
+  if (sales.error) { $('#grid').innerHTML = `<div id="state">Prix Steam indisponibles : ${esc(sales.error)}</div>`; return; }
+  const q = $('#q').value.toLowerCase(), mod = $('#saleMod').value, min = +$('#saleMin').value, notOwned = $('#saleNotOwned').checked, shop = $('#saleShop').value;
+  localStorage.setItem('hideOwned', notOwned ? '1' : '0');
+  const list = sales.games.filter(g => (!q || g.title.toLowerCase().includes(q)) && g.discount >= min && (!notOwned || !g.owned) && (!shop || g.shop === shop)
+    && (!mod || (mod === 'others' ? g.others.length : g[mod])));
+  const when = sales.at ? new Date(sales.at * 1000).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'}) : '';
+  $('#count').textContent = `${list.length} offres · ${sales.checked} jeux à mod VR suivis · prix du ${when}`;
+  $('#grid').innerHTML = list.length ? list.map(g => {
+    const t = [`<span class="tag shop">${SHOP[g.shop] || g.shop}</span>`];
+    if (g.gamePass) t.push('<span class="tag gp" title="Aussi inclus dans le PC Game Pass">Game Pass</span>');
+    if (g.realvr) t.push('<span class="tag rvr">R.E.A.L. VR</span>');
+    if (g.uevr) t.push(`<span class="tag uevr" title="${esc(g.uevrVerdict || '')}">UEVR${g.uevrProfiles ? ' · ' + g.uevrProfiles + ' profil' + (g.uevrProfiles > 1 ? 's' : '') : ''}</span>`);
+    g.others.forEach(o => t.push(`<span class="tag">${esc(o)}</span>`));
+    if (g.owned) t.push('<span class="tag own">Possédé</span>');
+    return `<div class="card sale" data-sale="${sales.games.indexOf(g)}" title="Fiche du jeu : ses mods VR, ses offres"><div class="cap"><span class="noimg">${esc(g.title)}</span><img loading="lazy" alt="" src="${esc(safeUrl(g.header))}" onerror="this.remove()"><span class="off">−${g.discount} %</span></div>`
+      + `<div class="meta"><div class="title" title="${esc(g.title)}">${esc(g.title)}</div><div class="price"><s>${esc(g.initial)}</s><b>${esc(g.final)}</b></div><div class="tags">${t.join('')}</div></div></div>`;
+  }).join('') : '<div id="state">Aucun jeu à mod VR en solde avec ces filtres.</div>';
+}
+// A game on sale: its page with its VR mods, its offer in every store (the one clicked first) and its Steam page.
+async function openSale(i) {
+  const g = sales.games[i];
+  const capImg = `<div class="art sale-art" style="aspect-ratio:460/215;background-image:url('${esc(safeUrl(g.header))}')"></div>`;
+  const offers = sales.games.filter(x => x.appId === g.appId).sort((a, b) => (b === g) - (a === g) || b.discount - a.discount);
+  const steam = `https://store.steampowered.com/app/${g.appId}/`;
+  const offerRows = offers.map(o => `<li><span style="font-weight:600">${SHOP[o.shop] || o.shop}</span> −${o.discount} % · <s class="dim">${esc(o.initial)}</s> <span style="font-weight:700;color:#beee11">${esc(o.final)}</span>${o.gamePass ? ' · <span class="tag gp">Game Pass</span>' : ''} ${link(o.store, o.shop === 'steam' ? 'page Steam' : 'page de l’offre')}</li>`).join('');
+  const head = `<h2>${esc(g.title)}</h2><div class="tags">${g.owned ? '<span class="tag own">Possédé</span>' : ''}</div>`
+    + `<div class="row"><b>En solde</b><ul>${offerRows}</ul>${offers.some(o => o.shop === 'steam') ? '' : link(steam, 'page Steam (prix normal)')}</div>`;
+  $('#dlgBody').innerHTML = `${capImg}<div>${head}<p class="dim">Lecture des mods VR…</p></div>`;
+  $('#dlg').showModal();
+  const r = await fetch(B + 'api/report-app/' + g.appId).then(r => r.json()).catch(() => ({}));
+  const body = modRows(r) || '<p class="dim">Aucun détail de mod VR trouvé.</p>';
+  $('#dlgBody').innerHTML = `${capImg}<div>${head}${body}<div class="actions"><a class="btn" href="${esc(safeUrl(g.store))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Voir l’offre (${SHOP[g.shop] || g.shop})</a>`
+    + `${g.shop === 'steam' ? '' : `<a class="btn ghost" href="${esc(steam)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Page Steam</a>`}<button class="btn ghost" id="close">Fermer</button></div></div>`;
+  $('#close').onclick = () => $('#dlg').close();
+}
+$('#tabLib').addEventListener('click', () => setView('lib'));
+$('#tabSales').addEventListener('click', () => setView('sales'));
+$('#tabFree').addEventListener('click', () => setView('free'));
+$('#saleNotOwned').checked = localStorage.getItem('hideOwned') !== '0';
+['#saleShop', '#saleMod', '#saleMin', '#saleNotOwned'].forEach(s => $(s).addEventListener('input', renderSales));
+$('#q').addEventListener('input', () => view === 'sales' ? renderSales() : view === 'free' && renderFree());
+$('#freeRefresh').addEventListener('click', () => loadFree(true));
+// The Free Game Claimer button: green once the extension is found in a Chromium browser's profile.
+fetch(B + 'api/free').then(r => r.json()).then(f => { $('#claimer').classList.toggle('missing', !f.installed?.length); });
+$('#claimer').addEventListener('click', async () => {
+  const r = await post('api/free/claimer');
+  if (!r.ok) { $('#settings').click(); $('#fgcState').textContent = r.error; }
+});
+$('#saleRefresh').addEventListener('click', () => loadSales(true));
+$('#settings').onclick = async () => {
+  $('#fovMsg').textContent = '';
+  const f = free || await fetch(B + 'api/free').then(r => r.json());
+  $('#fgcBrowser').value = f.browser || '';
+  $('#langSel').value = document.documentElement.dataset.setting || 'auto';
+  $('#fgcState').innerHTML = (f.installed?.length ? `Extension trouvée dans ${esc(f.installed.join(', '))}.` : 'Extension pas encore installée : ')
+    + ` <a href="${esc(f.chromePage)}" target="_blank" rel="noopener noreferrer">Chrome / Edge / Brave</a> · <a href="${esc(f.firefoxPage)}" target="_blank" rel="noopener noreferrer">Firefox</a>`;
+  $('#cfg').showModal();
+};
+$('#fovClose').onclick = () => $('#cfg').close();
+$('#fovSave').onclick = async () => {
+  const r = {ok: true};
+  const b = $('#fgcBrowser').value.trim() ? await post('api/free/browser', {path: $('#fgcBrowser').value}) : {ok: true};
+  const ok = r.ok && b.ok;
+  $('#fovMsg').className = ok ? 'ok' : 'err';
+  $('#fovMsg').textContent = ok ? 'Enregistré' : 'Navigateur : ' + b.error;
+  if (b.ok && free) free.browser = $('#fgcBrowser').value;
+  // The language: saved, then the page reloaded in it.
+  if ($('#langSel').value !== (document.documentElement.dataset.setting || 'auto')) {
+    const l = await post('api/language', {language: $('#langSel').value});
+    if (l.ok) location.reload();
+  }
+};
+// The UEVR button: red while either build's folder is missing (or holds no UEVRBackend.dll).
+function uevrState() {
+  const ok = uevr.nightly?.ok && uevr.joeyhodge?.ok;
+  $('#uevrBtn').classList.toggle('missing', !ok);
+  $('#uevrBtn').title = ok ? 'UEVR Nightly et joeyhodge renseignés' : 'Chemin d’UEVR Nightly et/ou joeyhodge à renseigner';
+  const st = (x, id) => { const e = $(id); e.className = 'st ' + (x?.ok ? 'ok' : 'err'); e.textContent = x?.ok ? 'UEVRBackend.dll et openxr_loader.dll trouvés' : x?.dir ? 'UEVRBackend.dll ou openxr_loader.dll introuvable dans ce dossier' : 'non renseigné'; };
+  st(uevr.nightly, '#stNightly'); st(uevr.joeyhodge, '#stJoey');
+}
+$('#uevrBtn').onclick = () => { $('#uevrNightly').value = uevr.nightly?.dir || ''; $('#uevrJoey').value = uevr.joeyhodge?.dir || ''; $('#uevrMsg').textContent = ''; uevrState(); $('#uevrDlg').showModal(); };
+$('#uevrClose').onclick = () => $('#uevrDlg').close();
+$('#uevrSave').onclick = async () => {
+  const r = await post('api/uevr', {nightly: $('#uevrNightly').value, joeyhodge: $('#uevrJoey').value}).catch(e => ({ok: false, errors: {x: String(e)}}));
+  if (r.uevr) uevr = r.uevr;
+  uevrState();
+  $('#uevrMsg').className = r.ok ? 'ok' : 'err';
+  $('#uevrMsg').textContent = r.ok ? 'Enregistré' : Object.values(r.errors || {}).join(' · ');
+};
+load();
+</script>
+</body>
+</html>
