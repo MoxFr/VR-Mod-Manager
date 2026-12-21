@@ -21,6 +21,16 @@ stores' local files (Steam's `libraryfolders.vdf`, `appmanifest_*.acf` and libra
 each game's `MicrosoftGame.config`, the Epic launcher's install manifests and catalogue cache, the GOG installers' registry entries). Where each store is installed is read from Windows' registry: nothing is tied to one PC. Nothing about you is sent anywhere: the
 stores are asked for prices by game id only.
 
+## Screenshots
+
+<p align="center"><img src="docs/screenshots/my-games.jpg" alt="My games: installed games and their VR mods"></p>
+
+| A game's page: its UEVR profiles and known mods | Sales of games with a VR mod |
+|---|---|
+| <img src="docs/screenshots/game-sheet.jpg" alt="A game's page"> | <img src="docs/screenshots/sales.jpg" alt="Sales"> |
+| **A game on sale: its offers and its VR mod** | **Free games right now** |
+| <img src="docs/screenshots/sale-sheet.jpg" alt="A game on sale"> | <img src="docs/screenshots/free-games.jpg" alt="Free games"> |
+
 ## Install
 
 Download **VR-Mod-Manager-Setup.exe** from the [latest release](https://github.com/MoxFr/VR-Mod-Manager/releases/latest)
