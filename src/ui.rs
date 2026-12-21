@@ -73,8 +73,9 @@ fn rebuild(state: &State, src: &Sources) {
     owned.extend(library::epic_games());
     owned.extend(library::gog_games());
     owned.extend(manual::owned());
+    let missing = not_installed(src, &owned);
     owned.sort_by_key(|g| g.title.to_lowercase());
-    let games = owned
+    let mut games: Vec<Game> = owned
         .into_iter()
         .map(|o| {
             let mut mods = mods_of(src, &o);
@@ -84,7 +85,51 @@ fn rebuild(state: &State, src: &Sources) {
             Game { mods, owned: o }
         })
         .collect();
+    games.extend(missing.into_iter().map(|o| Game { mods: mods_of(src, &o), owned: o }).filter(|g| g.mods["any"] == true));
+    games.sort_by_key(|g| g.owned.title.to_lowercase());
     *state.games.lock().unwrap() = Some(games);
+}
+
+// Games owned but not installed (21/12), those the mod catalogues know: Steam's by app id, the Epic launcher's by
+// title. No folder (an empty dir): their page has no local state.
+fn not_installed(src: &Sources, installed: &[Owned]) -> Vec<Owned> {
+    let lib = sales::library_owned();
+    let have: std::collections::HashSet<u64> = installed.iter().filter_map(|g| g.app_id).collect();
+    // The same game in two stores: compared without accents nor edition names (ABZÛ on Steam, ABZU on Epic).
+    let same = |t: &str| {
+        let f: String = t.chars().map(|c| match c {
+            'à' | 'á' | 'â' | 'ä' | 'ã' | 'À' | 'Á' | 'Â' | 'Ä' => 'a', 'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' => 'e',
+            'î' | 'ï' | 'í' | 'Î' | 'Ï' => 'i', 'ô' | 'ö' | 'ó' | 'õ' | 'Ô' | 'Ö' => 'o', 'û' | 'ü' | 'ù' | 'ú' | 'Û' | 'Ü' => 'u',
+            'ç' | 'Ç' => 'c', 'ñ' => 'n', c => c,
+        }).collect();
+        sales::key(&f)
+    };
+    let mut have_t: std::collections::HashSet<String> = installed.iter().map(|g| same(&g.title)).collect();
+    let mut out: Vec<Owned> = Vec::new();
+    let blank = |store: &'static str, title: String, app_id: Option<u64>, image: Option<std::path::PathBuf>| Owned {
+        store, title, dir: std::path::PathBuf::new(), image, app_id, identity: String::new(), exe: String::new(), app_entry: String::new(),
+    };
+    let root = library::steam_root();
+    let named = src.pcvr.iter().map(|p| (p.app_id, p.title.clone())).chain(src.uevr.iter().map(|u| (u.app_id, u.name.clone())));
+    for (id, title) in named {
+        let Some(id) = id else { continue };
+        if lib.steam.contains(&id) && !have.contains(&id) && !out.iter().any(|o| o.app_id == Some(id)) {
+            out.push(blank("steam", title, Some(id), root.as_ref().and_then(|r| library::steam_art(r, id))));
+        }
+    }
+    have_t.extend(out.iter().map(|o| same(&o.title)));
+    for t in &lib.epic {
+        let n = norm(t);
+        if !have_t.insert(same(t)) {
+            continue;
+        }
+        if src.pcvr.iter().any(|p| norm(&p.title) == n) || src.uevr.iter().any(|u| norm(&u.name) == n) {
+            // The launcher's cache writes ™ and ® as "?".
+            let title = t.replace("? ", " ").trim_end_matches('?').to_string();
+            out.push(blank("epic", title, None, None));
+        }
+    }
+    out
 }
 
 // The browser of Free Game Claimer: the one set in the settings, else a Chromium browser found on this PC.
@@ -206,6 +251,7 @@ fn handle(state: &Arc<State>, mut s: TcpStream) {
                 Some(gs) => json!({ "games": gs.iter().enumerate().map(|(i, g)| json!({
                     "n": i, "store": g.owned.store, "title": g.owned.title, "appId": g.owned.app_id,
                     "image": g.owned.image.is_some(), "dir": g.owned.dir.display().to_string(), "mods": g.mods,
+                    "installed": !g.owned.dir.as_os_str().is_empty(),
                 })).collect::<Vec<_>>(), "foveal": foveal_exe(), "uevr": settings::uevr_dirs() }),
             };
             json_reply(&mut s, &v)
@@ -232,7 +278,8 @@ fn handle(state: &Arc<State>, mut s: TcpStream) {
                 with_game(n, &mut |g| match &src {
                     Some(src) => {
                         let q = g.owned.app_id.map(|a| a.to_string()).unwrap_or_else(|| g.owned.title.clone());
-                        let mut r = report::build(src, &q, Some(&g.owned.dir));
+                        let dir = Some(&g.owned.dir).filter(|d| !d.as_os_str().is_empty());
+                        let mut r = report::build(src, &q, dir.map(|d| d.as_path()));
                         // The page's own field (not in vrmods/1): a mod launcher to start the game through.
                         r["modLaunchers"] = json!(library::mod_launchers(&g.owned.dir).iter().map(|p| p.display().to_string()).collect::<Vec<_>>());
                         // A game given by hand: its entry, for the page to show and edit.

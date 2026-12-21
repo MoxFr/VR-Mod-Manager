@@ -5,7 +5,8 @@
 A Windows tool that shows, for every PC game you own, the VR mods the community made for it, and helps you find
 more games to play in VR.
 
-- **My games**: your installed Steam, Game Pass, Epic Games Store and GOG games (and games added by hand, such as an emulator with its VR
+- **My games**: your installed Steam, Game Pass, Epic Games Store and GOG games, plus the games of your Steam and Epic
+  libraries that are not installed when a VR mod exists for them (and games added by hand, such as an emulator with its VR
   port) with their art and the VR mods known for each: UEVR (MyUEVR's verdict and profiles, the UEVR build each profile
   asks for, one-click import of a profile into UEVR's folder), R.E.A.L. VR (whether Luke Ross's mod exists, its runtime
   setting in the game's folder), and the other VR mods listed by PCVR Central and the PCVR-Mods-Installer-Hub.

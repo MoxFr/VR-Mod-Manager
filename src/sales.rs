@@ -253,16 +253,25 @@ fn epic_deals() -> Result<Deals, String> {
 pub struct OwnedSet {
     pub steam: std::collections::HashSet<u64>,
     pub keys: std::collections::HashSet<String>,
+    pub epic: Vec<String>,
 }
 
 pub fn owned_here(installed: &[crate::library::Owned]) -> OwnedSet {
-    let mut o = OwnedSet::default();
+    let mut o = library_owned();
+    o.keys = o.epic.iter().map(|t| key(t)).collect();
     for g in installed {
         if let Some(a) = g.app_id {
             o.steam.insert(a);
         }
         o.keys.insert(key(&g.title));
     }
+    o
+}
+
+// The stores' libraries on this PC, installed games or not (21/12): Steam's app ids (its library cache) and the titles
+// of the Epic launcher's owned games (its catalogue cache).
+pub fn library_owned() -> OwnedSet {
+    let mut o = OwnedSet::default();
     if let Some(root) = crate::library::steam_root() {
         if let Ok(rd) = std::fs::read_dir(root.join("appcache").join("librarycache")) {
             for e in rd.flatten() {
@@ -278,7 +287,9 @@ pub fn owned_here(installed: &[crate::library::Owned]) -> OwnedSet {
             for it in v.as_array().into_iter().flatten() {
                 if it["categories"].as_array().is_some_and(|c| c.iter().any(|x| x["path"] == "games")) {
                     if let Some(t) = it["title"].as_str() {
-                        o.keys.insert(key(t));
+                        if !o.epic.iter().any(|e| e == t) {
+                            o.epic.push(t.to_string());
+                        }
                     }
                 }
             }

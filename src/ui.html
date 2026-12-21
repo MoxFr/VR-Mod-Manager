@@ -36,6 +36,8 @@
   .tag { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #233044; color: #b6d4f2; }
   .tag.uevr { background: #1c3a2a; color: #8ee0a7; }
   .tag.rvr { background: #3a2f1c; color: #f0c674; }
+  .tag.absent { background: #2a2433; color: #c6b3e6; }
+  .card.absent .art { opacity: .55; }
   .tag.store { background: transparent; border: 1px solid var(--line); color: var(--dim); }
   #state { padding: 40px; color: var(--dim); text-align: center; grid-column: 1 / -1; }
   dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; width: min(760px, 94vw); max-height: 88vh; padding: 0; }
@@ -87,6 +89,7 @@
   <button class="btn ghost fre" id="freeRefresh">Actualiser</button>
   <select id="store" class="lib"><option value="">Toutes les boutiques</option><option value="steam">Steam</option><option value="gamepass">Game Pass</option><option value="epic">Epic</option><option value="gog">GOG</option><option value="manual">Hors boutique</option></select>
   <label class="chk lib"><input type="checkbox" id="onlyMods" checked> Avec mods VR seulement</label>
+  <label class="chk lib" title="Les jeux de vos bibliothèques Steam et Epic qui ne sont pas installés sur ce PC, quand un mod VR existe pour eux"><input type="checkbox" id="notInst"> Jeux non installés</label>
   <button class="btn ghost lib" id="manualAdd" title="Un jeu hors des boutiques : émulateur avec son portage VR, jeu installé à la main">Ajouter un jeu…</button>
   <span id="count"></span>
   <button class="btn missing" id="uevrBtn" title="Dossiers des deux versions d’UEVR">UEVR</button>
@@ -144,7 +147,9 @@ const EN = {
   'Masquer les jeux déjà possédés': 'Hide games I already own',
   'Redemander les prix aux boutiques (sinon toutes les 6 heures)': 'Ask the stores again (otherwise every 6 hours)',
   'Actualiser les prix': 'Refresh prices', 'Actualiser': 'Refresh', 'Hors boutique': 'Outside the stores',
-  'Avec mods VR seulement': 'With VR mods only', 'Ajouter un jeu…': 'Add a game…',
+  'Avec mods VR seulement': 'With VR mods only', 'Jeux non installés': 'Games not installed', 'Non installé': 'Not installed',
+  'Installez d’abord le jeu': 'Install the game first',
+  'Les jeux de vos bibliothèques Steam et Epic qui ne sont pas installés sur ce PC, quand un mod VR existe pour eux': 'The games of your Steam and Epic libraries that are not installed on this PC, when a VR mod exists for them', 'Ajouter un jeu…': 'Add a game…',
   'Un jeu hors des boutiques : émulateur avec son portage VR, jeu installé à la main': 'A game outside the stores: an emulator with its VR port, a game installed by hand',
   'UEVR Nightly et joeyhodge renseignés': 'UEVR Nightly and joeyhodge set',
   'Chemin d’UEVR Nightly et/ou joeyhodge à renseigner': 'UEVR Nightly and/or joeyhodge folder to set',
@@ -198,6 +203,9 @@ const EN = {
 };
 const EN_RE = [
   [/^(\d+) \/ (\d+) jeux installés$/, '$1 / $2 installed games'],
+  [/^(\d+) affichés · (\d+) installés$/, '$1 shown · $2 installed'],
+  [/^(\d+) affichés · (\d+) installés · (\d+) non installés avec un mod VR$/, '$1 shown · $2 installed · $3 not installed with a VR mod'],
+  [/^Dans votre bibliothèque (.+), pas sur ce PC\.$/, 'In your $1 library, not on this PC.'],
   [/^UEVR · (\d+) profil(s?)$/, 'UEVR · $1 profile$2'], [/^(\d+) autre(s?)$/, '$1 other$2'],
   [/^−(\d+) % ou plus$/, '−$1 % or more'],
   [/^(\d+) offres · (\d+) jeux à mod VR suivis · prix du (.+)$/, '$1 offers · $2 games with a VR mod tracked · prices of $3'],
@@ -280,6 +288,7 @@ function tags(g) {
   if (m.realvr) t.push('<span class="tag rvr">R.E.A.L. VR</span>');
   if (m.others?.length) t.push(`<span class="tag">${m.others.length} autre${m.others.length > 1 ? 's' : ''}</span>`);
   t.push(`<span class="tag store">${STORE[g.store] || g.store}</span>`);
+  if (g.installed === false) t.push('<span class="tag absent">Non installé</span>');
   return t.join('');
 }
 function art(g, cls = '') {
@@ -288,10 +297,12 @@ function art(g, cls = '') {
 }
 function render() {
   if (salesView) return;
-  const q = $('#q').value.toLowerCase(), st = $('#store').value, only = $('#onlyMods').checked;
-  const list = games.filter(g => (!q || g.title.toLowerCase().includes(q)) && (!st || g.store === st) && (!only || g.mods.any));
-  $('#count').textContent = `${list.length} / ${games.length} jeux installés`;
-  $('#grid').innerHTML = list.length ? list.map(g => `<div class="card" data-n="${g.n}">${art(g)}<div class="meta"><div class="title" title="${esc(g.title)}">${esc(g.title)}</div><div class="tags">${tags(g)}</div></div></div>`).join('')
+  const q = $('#q').value.toLowerCase(), st = $('#store').value, only = $('#onlyMods').checked, absent = $('#notInst').checked;
+  localStorage.notInst = absent ? '1' : '0';
+  const list = games.filter(g => (!q || g.title.toLowerCase().includes(q)) && (!st || g.store === st) && (!only || g.mods.any) && (absent || g.installed !== false));
+  const inst = games.filter(g => g.installed !== false).length, miss = games.length - inst;
+  $('#count').textContent = `${list.length} affichés · ${inst} installés` + (miss ? ` · ${miss} non installés avec un mod VR` : '');
+  $('#grid').innerHTML = list.length ? list.map(g => `<div class="card${g.installed === false ? ' absent' : ''}" data-n="${g.n}">${art(g)}<div class="meta"><div class="title" title="${esc(g.title)}">${esc(g.title)}</div><div class="tags">${tags(g)}</div></div></div>`).join('')
     : `<div id="state">Aucun jeu${only ? ' avec un mod VR connu' : ''}.</div>`;
 }
 const link = (url, label) => safeUrl(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : '';
@@ -327,6 +338,7 @@ async function openGame(g, n) {
   const u = r.uevr;
   let body = modRows(r);
   if (!body) body = '<p class="dim">Aucun mod VR connu pour ce jeu.</p>';
+  if (g.installed === false) body = `<div class="row"><b>Non installé</b>Dans votre bibliothèque ${STORE[g.store] || g.store}, pas sur ce PC. ${g.appId ? link('https://store.steampowered.com/app/' + g.appId, 'page Steam') : ''}</div>` + body;
   // A game given by hand: its mod, its launch and a button to edit it.
   const man = r.manual;
   if (man) body += `<div class="row"><b>Hors boutique</b>${man.modName ? 'Mod VR : ' + esc(man.modName) + ' ' : ''}${link(man.modSource, 'page du mod')}`
@@ -375,7 +387,8 @@ $('#grid').addEventListener('click', e => {
   const c = e.target.closest('.card'); if (!c) return;
   if (c.dataset.sale !== undefined) { if (!$('#dlg').open) openSale(+c.dataset.sale); } else if (c.dataset.n !== undefined) open(+c.dataset.n);
 });
-['#q', '#store', '#onlyMods'].forEach(s => $(s).addEventListener('input', render));
+$('#notInst').checked = localStorage.notInst !== '0';
+['#q', '#store', '#onlyMods', '#notInst'].forEach(s => $(s).addEventListener('input', render));
 
 // Sales: every game a VR mod is known for (MyUEVR, PCVR Central) on sale now on Steam, GOG, the Microsoft Store (PC Game Pass
 // games) or the Epic Games Store. Free games: Epic, Steam, GOG; Free Game Claimer (a browser extension) claims them.
