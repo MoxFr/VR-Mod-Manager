@@ -109,12 +109,20 @@ impl Platform for Windows {
         use tao::dpi::LogicalSize;
         use tao::event::{Event, WindowEvent};
         use tao::event_loop::{ControlFlow, EventLoop};
-        use tao::window::WindowBuilder;
+        use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
+        use tao::window::{Icon, WindowBuilder};
         let event_loop = EventLoop::new();
-        let icon = tao::window::Icon::from_rgba(include_bytes!("../../assets/icon-64.rgba").to_vec(), 64, 64).ok();
+        // The program's own icon (app.rc), at two sizes: the title bar's, and the taskbar's, which Windows takes from the
+        // window's big icon only (without it: its generic window picture).
+        let icon = |px: u32| {
+            Icon::from_resource(1, Some(tao::dpi::PhysicalSize::new(px, px)))
+                .or_else(|_| Icon::from_rgba(include_bytes!("../../assets/icon-64.rgba").to_vec(), 64, 64))
+                .ok()
+        };
         let win = WindowBuilder::new()
             .with_title("VR-mod manager")
-            .with_window_icon(icon)
+            .with_window_icon(icon(32))
+            .with_taskbar_icon(icon(64))
             .with_inner_size(LogicalSize::new(1400.0, 900.0))
             .build(&event_loop)
             .map_err(|e| e.to_string())?;
