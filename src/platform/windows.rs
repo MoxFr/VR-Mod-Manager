@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Windows: the window is WebView2 (tao + wry); downloads, archives and links go through Windows' own curl.exe, tar.exe
 // (bsdtar, which refuses absolute paths and "..") and rundll32; Steam, Epic and GOG are found in the registry.
-use super::{windows_install, Platform};
+use super::{windows_install, windows_process, Platform};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -73,6 +73,20 @@ impl Platform for Windows {
     // %APPDATA%\UnrealVRMod, the same for every game.
     fn uevr_root(_game: &Path) -> PathBuf {
         env_dir("APPDATA").unwrap_or_else(std::env::temp_dir).join("UnrealVRMod")
+    }
+
+    const CAN_INJECT: bool = true;
+
+    fn find_process(program: &str) -> Option<u32> {
+        windows_process::find(program)
+    }
+
+    fn has_module(pid: u32, name: &str) -> bool {
+        windows_process::has_module(pid, name)
+    }
+
+    fn load_dll(pid: u32, dll: &Path) -> Result<(), String> {
+        windows_process::load_dll(pid, dll)
     }
 
     fn browser_profiles() -> Vec<(&'static str, PathBuf)> {

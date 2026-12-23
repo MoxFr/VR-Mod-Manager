@@ -267,7 +267,6 @@ pub fn gamepass_games() -> Vec<Owned> {
 }
 
 // The package family name of an installed package (for its shell:AppsFolder shortcut).
-#[allow(dead_code)]
 pub fn family_name(identity: &str) -> Option<String> {
     if !identity.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_') {
         return None;

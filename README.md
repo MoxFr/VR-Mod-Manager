@@ -69,6 +69,11 @@ What differs from Windows:
 Double-click `vrmods.exe` (or its shortcut) to open the manager in its own window. The ⚙ button (top right) holds the settings; the
 UEVR button holds the folders of the two UEVR builds.
 
+**Favorites:** the star on a game's cover puts it on the Favorites page, where **Play** starts it through its store. For a
+UEVR game, *Inject UEVR automatically* loads your own UEVR (the folder set with the UEVR button) in the game 15 to 50
+seconds after it starts; keep the manager open until then. Only a game started from this page is injected, and never one
+with a known anti-cheat. Windows only.
+
 Command line:
 
 ```

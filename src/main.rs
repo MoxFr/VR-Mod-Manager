@@ -12,6 +12,7 @@ mod library;
 mod manual;
 mod net;
 mod platform;
+mod play;
 mod realvr;
 mod report;
 mod free;

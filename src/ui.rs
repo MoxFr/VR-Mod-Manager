@@ -7,7 +7,7 @@ use crate::library::{self, Owned};
 use crate::report::{self, Sources};
 use crate::sources::norm;
 use crate::platform::{Os, Platform};
-use crate::{free, manual, net, sales, settings, uevr};
+use crate::{free, manual, net, play, sales, settings, uevr};
 use serde_json::{json, Value};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -60,12 +60,57 @@ fn mods_of(src: &Sources, g: &Owned) -> Value {
         .unwrap_or_default();
     // Those of the others that are vorpX profiles (a paid program): the page can hide them.
     let vorpx: Vec<String> = pc.map(|p| p.mods.iter().filter(|m| m.framework == "vorpx").map(|m| m.name.clone()).collect()).unwrap_or_default();
+    // A game of another store: its Steam app id, by the catalogues, names it surely in the anti-cheat list.
+    let app = g.app_id.or(pc.and_then(|p| p.app_id)).or(ue.and_then(|u| u.app_id));
+    // The build its newest profile naming one asks for.
+    let build = ue.and_then(|u| {
+        let mut ps: Vec<_> = u.profiles.iter().collect();
+        ps.sort_by(|a, b| b.date.cmp(&a.date));
+        ps.iter().map(|p| uevr::requirement(&p.description).kind()).find(|k| *k != "unknown")
+    });
     let uevr = profiles > 0 || uevr_mod || verdict.as_deref().is_some_and(|v| v.starts_with("Works"));
     json!({
         "uevr": uevr, "uevrProfiles": profiles, "uevrVerdict": verdict, "realvr": realvr, "others": others, "vorpx": vorpx,
-        "antiCheat": crate::anticheat::find(&src.anticheat, g.app_id, &g.title, Some(&g.dir)),
+        "uevrBuild": build.map(|k| if k == "fork" { "joeyhodge" } else { "nightly" }),
+        "antiCheat": crate::anticheat::find(&src.anticheat, app, &g.title, Some(&g.dir)),
         "any": uevr || realvr || !others.is_empty(), "nativeVr": pc.map(|p| p.native_vr.clone()),
     })
+}
+
+// A game's name in the favourites, the same whether it is installed or not.
+fn fav_key(g: &Owned) -> String {
+    match (g.app_id, g.store) {
+        (Some(a), s) => format!("{s}:{a}"),
+        (None, "manual") => format!("manual:{}", g.identity),
+        (None, s) => format!("{s}:{}", norm(&g.title)),
+    }
+}
+
+// The UEVR build a favourite is injected with: the one chosen, else the one its profiles ask for, else the one there is.
+fn uevr_folder(chosen: &str, wanted: &str) -> Option<String> {
+    let d = settings::uevr_dirs();
+    let ok = |k: &str| (d[k]["ok"] == true).then(|| d[k]["dir"].as_str().unwrap_or("").to_string());
+    if !chosen.is_empty() {
+        return ok(chosen);
+    }
+    ok(wanted).or_else(|| ok("nightly")).or_else(|| ok("joeyhodge"))
+}
+
+fn play_game(g: &Owned, mods: &Value) -> Result<(), String> {
+    if g.dir.as_os_str().is_empty() {
+        return Err("Installez d’abord le jeu".into());
+    }
+    let f = &settings::favorites()[fav_key(g)];
+    let injection = if f["autoInject"] == true && mods["uevr"] == true && Os::CAN_INJECT {
+        if mods["antiCheat"].as_array().is_some_and(|a| !a.is_empty()) {
+            return Err("jeu avec anti-triche : pas d’injection automatique".into());
+        }
+        let dir = uevr_folder(f["build"].as_str().unwrap_or(""), mods["uevrBuild"].as_str().unwrap_or("")).ok_or("dossier de cette version d’UEVR non renseigné (bouton UEVR)")?;
+        Some(play::Injection { dir: dir.into(), delay: f["delay"].as_u64().unwrap_or(play::DELAY).clamp(play::DELAY_MIN, play::DELAY_MAX) })
+    } else {
+        None
+    };
+    play::play(g, injection)
 }
 
 fn load(state: Arc<State>) {
@@ -279,15 +324,43 @@ fn handle(state: &Arc<State>, mut s: TcpStream) {
         }
         ("GET", "icon.png") => respond(&mut s, "200 OK", "image/png", include_bytes!("../assets/icon.png")),
         ("GET", "api/games") => {
+            let favs = settings::favorites();
             let v = match state.games.lock().unwrap().as_ref() {
                 None => json!({ "loading": true }),
                 Some(gs) => json!({ "games": gs.iter().enumerate().map(|(i, g)| json!({
                     "n": i, "store": g.owned.store, "title": g.owned.title, "appId": g.owned.app_id,
                     "image": g.owned.image.is_some(), "dir": g.owned.dir.display().to_string(), "mods": g.mods,
-                    "installed": !g.owned.dir.as_os_str().is_empty(),
-                })).collect::<Vec<_>>(), "foveal": foveal_exe(), "uevr": settings::uevr_dirs() }),
+                    "installed": !g.owned.dir.as_os_str().is_empty(), "fav": favs[fav_key(&g.owned)],
+                })).collect::<Vec<_>>(), "foveal": foveal_exe(), "uevr": settings::uevr_dirs(), "canInject": Os::CAN_INJECT }),
             };
             json_reply(&mut s, &v)
+        }
+        // Favourites: put in or out ({on}), or a UEVR game's auto-injection ({autoInject, delay, build}).
+        ("POST", r) if r.starts_with("api/favorite/") => {
+            let p: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let key = index(&r[13..]).and_then(|n| state.games.lock().unwrap().as_ref()?.get(n).map(|g| fav_key(&g.owned)));
+            let v = match key {
+                Some(k) => match if p["on"].is_boolean() { settings::set_favorite(&k, p["on"] == true) } else { settings::set_favorite_options(&k, &p) } {
+                    Ok(()) => json!({ "ok": true, "fav": settings::favorites()[&k] }),
+                    Err(e) => json!({ "ok": false, "error": e }),
+                },
+                None => json!({ "ok": false, "error": "jeu introuvable dans la liste" }),
+            };
+            json_reply(&mut s, &v)
+        }
+        // Starts a game, and injects UEVR when the favourite says so (play.rs); then its state, until it is done.
+        ("POST", r) if r.starts_with("api/play/") => {
+            let g = index(&r[9..]).and_then(|n| state.games.lock().unwrap().as_ref()?.get(n).map(|g| (g.owned.clone(), g.mods.clone())));
+            let v = match g.ok_or_else(|| "jeu introuvable dans la liste".to_string()).and_then(|(o, m)| play_game(&o, &m)) {
+                Ok(()) => json!({ "ok": true, "state": play::status() }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            };
+            json_reply(&mut s, &v)
+        }
+        ("GET", "api/playing") => json_reply(&mut s, &play::status()),
+        ("POST", "api/playing/cancel") => {
+            play::cancel();
+            json_reply(&mut s, &json!({ "ok": true }))
         }
         ("GET", r) if r.starts_with("img/") => {
             let img = index(&r[4..]).and_then(|n| state.games.lock().unwrap().as_ref()?.get(n)?.owned.image.clone());

@@ -39,6 +39,22 @@
   .tag.ac { background: #4a2a12; color: #ffb35c; font-weight: 600; }
   .row.ac { border: 1px solid #a8641f; background: #33210f; border-radius: 8px; padding: 10px 12px; }
   .row.ac b { color: #ffb35c; }
+  .art { position: relative; }
+  .star { position: absolute; top: 7px; right: 7px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: #0b0f16cc; color: #c8d2e0; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; opacity: .8; transition: opacity .12s; }
+  .card:hover .star, .star:focus-visible, .star.on, .dlg .star { opacity: 1; }
+  .star.on { color: #ffcf4a; }
+  body.favs main { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  body.favs .card { cursor: default; }
+  body.favs .card .art { cursor: pointer; aspect-ratio: 1; background-position: center 25%; }
+  .fav { border-top: 1px solid var(--line); padding-top: 9px; display: flex; flex-direction: column; gap: 9px; font-size: 13px; }
+  .fav label { display: flex; align-items: center; gap: 7px; }
+  .fav input[type=range] { flex: 1; min-width: 0; accent-color: var(--acc); }
+  .fav output { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  .fav select { flex: 1; min-width: 0; }
+  .fav .off { opacity: .5; }
+  #playing { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--acc); border-radius: 12px; padding: 12px 16px; box-shadow: 0 8px 30px #000a; display: none; gap: 14px; align-items: center; max-width: 92vw; z-index: 5; }
+  #playing.show { display: flex; }
+  #playing.bad { border-color: #f85149; } #playing.done { border-color: var(--ok); }
   .tag.absent { background: #2a2433; color: #c6b3e6; }
   .card.absent .art { opacity: .55; }
   .tag.store { background: transparent; border: 1px solid var(--line); color: var(--dim); }
@@ -61,7 +77,7 @@
   .tabs { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
   .tabs button { background: transparent; border: 0; color: var(--dim); padding: 6px 12px; border-radius: 7px; cursor: pointer; font-weight: 600; }
   .tabs button.on { background: var(--acc); color: #001018; }
-  body.sales .lib, body.free .lib, body:not(.sales) .sal, body:not(.free) .fre, body.free .nofre { display: none !important; }
+  body.sales .lib, body.free .lib, body.favs .lib, body.favs .nofre, body:not(.sales) .sal, body:not(.free) .fre, body.free .nofre { display: none !important; }
   .gear { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 50%; width: 36px; height: 36px; font-size: 19px; line-height: 1; cursor: pointer; padding: 0; }
   .gear:hover { border-color: var(--acc); color: var(--acc); }
   .tag.shop { background: #10161f; border: 1px solid var(--line); color: var(--text); }
@@ -82,7 +98,7 @@
 <body>
 <header>
   <h1><img src="icon.png" alt="" style="width:28px;height:28px;vertical-align:-7px;margin-right:8px">VR-mod manager</h1>
-  <div class="tabs"><button id="tabLib" class="on">Mes jeux</button><button id="tabSales">Soldes</button><button id="tabFree">Free games</button></div>
+  <div class="tabs"><button id="tabLib" class="on">Mes jeux</button><button id="tabFav">Favoris</button><button id="tabSales">Soldes</button><button id="tabFree">Free games</button></div>
   <input type="search" id="q" placeholder="Chercher un jeu">
   <select id="saleShop" class="sal" title="Boutique"><option value="">Toutes les boutiques</option><option value="steam">Steam</option><option value="gog">GOG</option><option value="gamepass">Game Pass (Microsoft Store)</option><option value="epic">Epic Games Store</option></select>
   <select id="saleMod" class="sal" title="Mod VR"><option value="">Tous les mods VR</option><option value="realvr">R.E.A.L. VR</option><option value="uevr">UEVR</option><option value="others">Autres mods</option></select>
@@ -101,6 +117,8 @@
   <button class="gear" id="settings" title="Réglages : navigateur de Free Game Claimer, langue">⚙</button>
 </header>
 <main id="grid"><div id="state">Lecture de vos bibliothèques et des catalogues de mods…</div></main>
+
+<div id="playing" role="status"><span id="playTxt"></span><button class="btn ghost" id="playBtn"></button></div>
 
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <dialog id="cfg"><div style="padding:20px">
@@ -153,6 +171,15 @@ const EN = {
   'Redemander les prix aux boutiques (sinon toutes les 6 heures)': 'Ask the stores again (otherwise every 6 hours)',
   'Actualiser les prix': 'Refresh prices', 'Actualiser': 'Refresh', 'Hors boutique': 'Outside the stores',
   'Avec mods VR seulement': 'With VR mods only', 'Jeux non installés': 'Games not installed', '⚠ Anti-triche': '⚠ Anti-cheat',
+  'Favoris': 'Favorites', 'Ajouter aux favoris': 'Add to favorites', 'Retirer des favoris': 'Remove from favorites', 'Lancer': 'Play', 'Délai': 'Delay', 'Version': 'Build', 'Automatique': 'Automatic',
+  'Aucun favori : cliquez sur l’étoile ☆ d’un jeu, dans Mes jeux, pour l’ajouter ici.': 'No favorite yet: click a game’s star ☆ in My games to add it here.',
+  'Injection automatique d’UEVR': 'Inject UEVR automatically', 'Temps attendu après le démarrage du jeu, pour passer ses écrans de chargement': 'Time waited after the game starts, to get past its loading screens',
+  'Injection automatique : sous Windows seulement.': 'Automatic injection: on Windows only.', '⚠ Jeu avec anti-triche : pas d’injection automatique.': '⚠ Game with an anti-cheat: no automatic injection.',
+  'jeu avec anti-triche : pas d’injection automatique': 'game with an anti-cheat: no automatic injection',
+  'Indiquez d’abord le dossier d’UEVR (bouton UEVR en haut).': 'Set the UEVR folder first (UEVR button at the top).', 'Annuler l’injection': 'Cancel the injection',
+  'programme Unreal (…-Win64-Shipping.exe) introuvable dans le dossier du jeu': 'Unreal program (…-Win64-Shipping.exe) not found in the game folder',
+  'le jeu n’a pas démarré en 5 minutes': 'the game did not start within 5 minutes', 'paquet Game Pass introuvable': 'Game Pass package not found', 'lancement inconnu pour ce jeu': 'no known way to start this game',
+  'réglage refusé': 'setting refused', 'ce jeu n’est pas dans les favoris': 'this game is not in the favorites', 'Installez d’abord le jeu': 'Install the game first',
   'Un mod VR peut être bloqué, ou faire bannir votre compte en ligne. Ne l’utilisez que hors ligne, et seulement si le jeu se lance sans son anti-triche.': 'A VR mod may be blocked, or get your account banned online. Use it offline only, and only if the game starts without its anti-cheat.', 'Jeux installés': 'Installed games', 'Installés et non installés': 'Installed and not installed', 'Non installé': 'Not installed',
   'Installez d’abord le jeu': 'Install the game first',
   'Non installés : les jeux de vos bibliothèques Steam et Epic qui ne sont pas sur ce PC, quand un mod VR existe pour eux': 'Not installed: the games of your Steam and Epic libraries that are not on this PC, when a VR mod exists for them', 'Ajouter un jeu…': 'Add a game…',
@@ -208,6 +235,13 @@ const EN = {
   'Retirer ce jeu de la liste du manager ? (Rien n’est supprimé sur le disque.)': 'Remove this game from the manager’s list? (Nothing is deleted on disk.)',
 };
 const EN_RE = [
+  [/^(\d+) favori(s?)$/, '$1 favorite$2'], [/^(.+) : démarrage du jeu… Laissez le manager ouvert\.$/, '$1: the game is starting… Keep the manager open.'],
+  [/^(.+) : UEVR injecté dans (\d+) s\. Laissez le manager ouvert\.$/, '$1: UEVR injected in $2 s. Keep the manager open.'],
+  [/^(.+) : UEVR injecté\.$/, '$1: UEVR injected.'], [/^(.+) : lancé\.$/, '$1: started.'],
+  [/^(.+?) : UEVR pas injecté\. (.*)$/, (m, a, b) => `${a}: UEVR not injected. ${tr(b)}`],
+  [/^(\S+\.dll) : jeu inaccessible, peut-être lancé en administrateur \((.*)\)$/, '$1: no access to the game, perhaps started as administrator ($2)'],
+  [/^(\S+\.dll) : absent du jeu après son chargement.*$/, '$1: not in the game after loading it (a file missing, or the game refused it)'],
+  [/^(\S+\.dll) : jeu 32 bits, UEVR est en 64 bits$/, '$1: 32-bit game, UEVR is 64-bit'],
   [/^(\d+) \/ (\d+) jeux installés$/, '$1 / $2 installed games'],
   [/^(\d+) affichés · (\d+) installés$/, '$1 shown · $2 installed'],
   [/^(\d+) affichés · (\d+) installés · (\d+) non installés avec un mod VR$/, '$1 shown · $2 installed · $3 not installed with a VR mod'],
@@ -258,7 +292,7 @@ if (LANG === 'en') {
     .observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder']});
   const c = window.confirm.bind(window); window.confirm = t => c(tr(t));
 }
-let games = [], foveal = '', uevr = {};
+let games = [], foveal = '', uevr = {}, canInject = false;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 new EventSource(B + 'api/alive');  // tells the manager this page is shown: it ends when its last window is closed (Linux)
@@ -269,7 +303,7 @@ const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
 async function load() {
   const r = await fetch(B + 'api/games').then(r => r.json());
   if (r.loading) { setTimeout(load, 1000); return; }
-  games = r.games; foveal = r.foveal || ''; uevr = r.uevr || {}; uevrState();
+  games = r.games; foveal = r.foveal || ''; uevr = r.uevr || {}; canInject = r.canInject; uevrState();
   render();
   focusWanted();
 }
@@ -308,9 +342,11 @@ function tags(g) {
 }
 function art(g, cls = '') {
   const square = g.store === 'gamepass' ? ' square' : '';
-  return g.image ? `<div class="art${square} ${cls}" style="background-image:url('${B}img/${g.n}')"></div>` : `<div class="art ${cls}"><span class="noimg">${esc(g.title)}</span></div>`;
+  const star = `<button class="star${g.fav ? ' on' : ''}" data-fav="${g.n}" aria-pressed="${!!g.fav}" title="${g.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${g.fav ? '★' : '☆'}</button>`;
+  return g.image ? `<div class="art${square} ${cls}" style="background-image:url('${B}img/${g.n}')">${star}</div>` : `<div class="art ${cls}"><span class="noimg">${esc(g.title)}</span>${star}</div>`;
 }
 function render() {
+  if (view === 'fav') { renderFav(); return; }
   if (salesView) return;
   const q = $('#q').value.toLowerCase(), st = $('#store').value, only = $('#onlyMods').checked, inst = $('#inst').value;
   const list = games.filter(g => (!q || g.title.toLowerCase().includes(q)) && (!st || g.store === st) && (!only || g.mods.any) && (inst === 'all' || (inst === 'yes') === (g.installed !== false))
@@ -399,7 +435,70 @@ $('#manDel').onclick = async () => {
   const r = await post('api/manual/remove', {id: manId}).catch(e => ({ok: false, error: String(e)}));
   if (r.ok) { $('#manDlg').close(); await load(); } else { $('#manMsg').className = 'err'; $('#manMsg').textContent = r.error; }
 };
+// A game put in the favourites, or out of them, from its card or its page.
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-fav]'); if (!b) return;
+  e.stopPropagation();
+  const g = games.find(x => x.n === +b.dataset.fav);
+  const r = await post('api/favorite/' + g.n, {on: !g.fav}).catch(e => ({ok: false, error: String(e)}));
+  if (!r.ok) { playSay('bad', r.error); return; }
+  g.fav = r.fav;
+  document.querySelectorAll(`[data-fav="${g.n}"]`).forEach(s => { s.classList.toggle('on', !!g.fav); s.textContent = g.fav ? '★' : '☆'; s.title = g.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'; s.setAttribute('aria-pressed', !!g.fav); });
+  if (view === 'fav') renderFav();
+}, true);
+// The favourites page: each game with its start button and, for a UEVR game, its auto-injection.
+function favControls(g) {
+  if (g.installed === false) return `<div class="fav"><button class="btn" disabled title="Installez d’abord le jeu">Lancer</button></div>`;
+  let h = '';
+  if (g.mods.uevr) {
+    const f = g.fav, ac = g.mods.antiCheat?.length, dirs = uevr.nightly?.ok || uevr.joeyhodge?.ok;
+    const why = !canInject ? 'Injection automatique : sous Windows seulement.' : ac ? '⚠ Jeu avec anti-triche : pas d’injection automatique.' : !dirs ? 'Indiquez d’abord le dossier d’UEVR (bouton UEVR en haut).' : '';
+    const on = f.autoInject && !why, dis = why ? ' disabled' : '';
+    h = `<label${why ? ' class="off"' : ''}><input type="checkbox" data-o="autoInject"${on ? ' checked' : ''}${dis}> <span>Injection automatique d’UEVR</span></label>`
+      + (why ? `<span class="dim">${why}</span>` : `<label class="${on ? '' : 'off'}" title="Temps attendu après le démarrage du jeu, pour passer ses écrans de chargement"><span>Délai</span><input type="range" data-o="delay" min="15" max="50" step="1" value="${f.delay}"${on ? '' : ' disabled'}><output>${f.delay} s</output></label>`
+      + `<label class="${on ? '' : 'off'}"><span>Version</span><select data-o="build"${on ? '' : ' disabled'}>${[['', 'Automatique'], ['nightly', 'Nightly (praydog)'], ['joeyhodge', 'joeyhodge']].map(([k, l]) => `<option value="${k}"${k === f.build ? ' selected' : ''}${k && !uevr[k]?.ok ? ' disabled' : ''}>${l}</option>`).join('')}</select></label>`);
+  }
+  return `<div class="fav" data-f="${g.n}">${h}<button class="btn" data-play="${g.n}">Lancer</button></div>`;
+}
+function renderFav() {
+  const q = $('#q').value.toLowerCase(), all = games.filter(g => g.fav), list = all.filter(g => !q || g.title.toLowerCase().includes(q));
+  $('#count').textContent = `${all.length} favori${all.length > 1 ? 's' : ''}`;
+  $('#grid').innerHTML = list.length ? list.map(g => `<div class="card${g.installed === false ? ' absent' : ''}" data-n="${g.n}">${art(g)}<div class="meta"><div class="title" title="${esc(g.title)}">${esc(g.title)}</div><div class="tags">${tags(g)}</div>${favControls(g)}</div></div>`).join('')
+    : `<div id="state">${all.length ? 'Aucun jeu.' : 'Aucun favori : cliquez sur l’étoile ☆ d’un jeu, dans Mes jeux, pour l’ajouter ici.'}</div>`;
+}
+$('#grid').addEventListener('input', e => { if (e.target.dataset.o === 'delay') e.target.parentNode.querySelector('output').textContent = e.target.value + ' s'; });
+$('#grid').addEventListener('change', async e => {
+  const c = e.target.closest('[data-f]'); if (!c) return;
+  const g = games.find(x => x.n === +c.dataset.f), v = o => c.querySelector(`[data-o="${o}"]`);
+  const r = await post('api/favorite/' + g.n, {autoInject: v('autoInject').checked, delay: +v('delay').value, build: v('build').value}).catch(e => ({ok: false, error: String(e)}));
+  if (r.ok) g.fav = r.fav; else playSay('bad', r.error);
+  if (e.target.dataset.o === 'autoInject' || !r.ok) renderFav();
+});
+// The game being started: the injection's countdown, with a button to give it up.
+let playTimer = 0;
+function playSay(cls, text, button = 'Fermer') { $('#playing').className = 'show ' + cls; $('#playTxt').textContent = text; $('#playBtn').textContent = button; }
+async function playWatch() {
+  clearTimeout(playTimer);
+  const p = await fetch(B + 'api/playing').then(r => r.json()).catch(() => null);
+  if (!p) { $('#playing').className = ''; return; }
+  if (p.phase === 'waiting') playSay('', `${p.title} : démarrage du jeu… Laissez le manager ouvert.`, 'Annuler l’injection');
+  else if (p.phase === 'countdown') playSay('', `${p.title} : UEVR injecté dans ${p.left} s. Laissez le manager ouvert.`, 'Annuler l’injection');
+  else if (p.phase === 'injected') playSay('done', `${p.title} : UEVR injecté.`);
+  else if (p.phase === 'error') playSay('bad', `${p.title} : UEVR pas injecté. ${p.error}`);
+  else playSay('done', `${p.title} : lancé.`);
+  playTimer = setTimeout(p.phase === 'waiting' || p.phase === 'countdown' ? playWatch : () => { if (p.phase !== 'error') $('#playing').className = ''; }, p.phase === 'waiting' || p.phase === 'countdown' ? 500 : 8000);
+}
+$('#playBtn').onclick = async () => { clearTimeout(playTimer); $('#playing').className = ''; await post('api/playing/cancel'); };
+$('#grid').addEventListener('click', async e => {
+  const b = e.target.closest('[data-play]'); if (!b) return;
+  b.disabled = true;
+  clearTimeout(playTimer);
+  const r = await post('api/play/' + b.dataset.play).catch(e => ({ok: false, error: String(e)}));
+  if (r.ok) playWatch(); else playSay('bad', r.error);
+  setTimeout(() => { b.disabled = false; }, 3000);
+});
 $('#grid').addEventListener('click', e => {
+  if (e.target.closest('.fav, [data-fav]')) return;
   const c = e.target.closest('.card'); if (!c) return;
   if (c.dataset.sale !== undefined) { if (!$('#dlg').open) openSale(+c.dataset.sale); } else if (c.dataset.n !== undefined) open(+c.dataset.n);
 });
@@ -419,8 +518,8 @@ $('#hideVorpx').addEventListener('input', () => view === 'sales' ? renderSales()
 let sales = null, salesView = false, view = 'lib', free = null;
 function setView(v) {
   view = v; salesView = v !== 'lib';
-  document.body.classList.remove('sales', 'free'); if (v !== 'lib') document.body.classList.add(v);
-  $('#tabLib').classList.toggle('on', v === 'lib'); $('#tabSales').classList.toggle('on', v === 'sales'); $('#tabFree').classList.toggle('on', v === 'free');
+  document.body.classList.remove('sales', 'free', 'favs'); if (v !== 'lib') document.body.classList.add(v === 'fav' ? 'favs' : v);
+  $('#tabLib').classList.toggle('on', v === 'lib'); $('#tabFav').classList.toggle('on', v === 'fav'); $('#tabSales').classList.toggle('on', v === 'sales'); $('#tabFree').classList.toggle('on', v === 'free');
   if (v === 'sales') { if (!sales) loadSales(false); else renderSales(); }
   else if (v === 'free') { if (!free) loadFree(false); else renderFree(); }
   else render();
@@ -497,6 +596,7 @@ async function openSale(i) {
   $('#close').onclick = () => $('#dlg').close();
 }
 $('#tabLib').addEventListener('click', () => setView('lib'));
+$('#tabFav').addEventListener('click', () => setView('fav'));
 $('#tabSales').addEventListener('click', () => setView('sales'));
 $('#tabFree').addEventListener('click', () => setView('free'));
 ['#saleShop', '#saleMod', '#saleMin', '#saleNotOwned'].forEach(s => $(s).addEventListener('input', renderSales));

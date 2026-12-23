@@ -1,6 +1,6 @@
 [package]
 name = "vrmods"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "VR Mods Assistant: what a PC game needs to be played in VR (UEVR profiles and builds, R.E.A.L. VR, other VR mods)"

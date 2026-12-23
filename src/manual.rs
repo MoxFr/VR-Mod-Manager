@@ -192,7 +192,6 @@ pub fn images(m: &Manual) -> Images {
 
 
 // Arguments as a command line types them: split at spaces, "..." kept together (the quotes dropped).
-#[allow(dead_code)]
 pub fn split_args(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -216,6 +215,19 @@ pub fn split_args(s: &str) -> Vec<String> {
         out.push(cur);
     }
     out
+}
+
+// What starts it: the program itself, or cmd.exe /c for a .bat/.cmd.
+pub fn launch(m: &Manual) -> (String, Vec<String>) {
+    let args = split_args(&m.arguments);
+    let ext = Path::new(&m.program).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if !["bat", "cmd"].contains(&ext.as_str()) {
+        return (m.program.clone(), args);
+    }
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let mut a = vec!["/c".to_string(), m.program.clone()];
+    a.extend(args);
+    (format!(r"{root}\System32\cmd.exe"), a)
 }
 
 

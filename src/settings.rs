@@ -15,16 +15,26 @@ pub fn config() -> Value {
     c
 }
 
+// One change at a time: each reads the file, then writes it whole.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn write(c: &Value) -> Result<(), String> {
+    std::fs::create_dir_all(net::home()).map_err(|e| e.to_string())?;
+    let part = config_path().with_extension("json.part");
+    std::fs::write(&part, serde_json::to_string_pretty(c).unwrap()).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, config_path()).map_err(|e| e.to_string())
+}
+
 // A program the settings name (the browser of Free Game Claimer): kept in config.json under key.
 pub fn set_program(key: &str, path: &str) -> Result<(), String> {
     let p = Path::new(path.trim());
     if !p.is_absolute() || !p.is_file() || !Os::is_program(p, &["exe"]) {
         return Err("not a program on this PC".into());
     }
+    let _one = WRITING.lock().unwrap();
     let mut c = config();
     c[key] = json!(p.display().to_string());
-    std::fs::create_dir_all(net::home()).map_err(|e| e.to_string())?;
-    std::fs::write(config_path(), serde_json::to_string_pretty(&c).unwrap()).map_err(|e| e.to_string())
+    write(&c)
 }
 
 // The two UEVR builds the profiles ask for (8/12): praydog's nightlies and joeyhodge's fork, each in its own folder
@@ -58,10 +68,10 @@ pub fn set_uevr_dir(kind: &str, dir: &str) -> Result<(), String> {
     if !d.is_empty() && !(p.is_absolute() && uevr_dir_ok(p)) {
         return Err("UEVRBackend.dll ou openxr_loader.dll introuvable dans ce dossier".into());
     }
+    let _one = WRITING.lock().unwrap();
     let mut c = config();
     c[*key] = json!(if d.is_empty() { String::new() } else { p.display().to_string() });
-    std::fs::create_dir_all(net::home()).map_err(|e| e.to_string())?;
-    std::fs::write(config_path(), serde_json::to_string_pretty(&c).unwrap()).map_err(|e| e.to_string())
+    write(&c)
 }
 
 // The page's language (21/12): "fr" or "en". The setting ("language": auto, fr or en); auto: French when Windows' display
@@ -85,10 +95,10 @@ pub fn set_language(l: &str) -> Result<(), String> {
     if !["auto", "fr", "en"].contains(&l) {
         return Err("unknown language".into());
     }
+    let _one = WRITING.lock().unwrap();
     let mut c = config();
     c["language"] = json!(l);
-    std::fs::create_dir_all(net::home()).map_err(|e| e.to_string())?;
-    std::fs::write(config_path(), serde_json::to_string_pretty(&c).unwrap()).map_err(|e| e.to_string())
+    write(&c)
 }
 
 // The page's filters kept from one start to the next, with their first value (the page's own storage does not last: its
@@ -114,11 +124,49 @@ pub fn set_filter(name: &str, value: &Value) -> Result<(), String> {
     if !ok {
         return Err("unknown filter".into());
     }
+    let _one = WRITING.lock().unwrap();
     let mut c = config();
     if !c["filters"].is_object() {
         c["filters"] = json!({});
     }
     c["filters"][name] = value.clone();
-    std::fs::create_dir_all(net::home()).map_err(|e| e.to_string())?;
-    std::fs::write(config_path(), serde_json::to_string_pretty(&c).unwrap()).map_err(|e| e.to_string())
+    write(&c)
+}
+
+// ---- Favourites (23/12): by game (ui.rs, fav_key), with what its UEVR auto-injection does: autoInject, delay (seconds),
+// build ("nightly", "joeyhodge", or "" for the one its profiles ask for).
+
+pub fn favorites() -> Value {
+    config()["favorites"].as_object().map(|o| json!(o)).unwrap_or_else(|| json!({}))
+}
+
+// on: added with the first values, or removed.
+pub fn set_favorite(key: &str, on: bool) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap();
+    let mut c = config();
+    if !c["favorites"].is_object() {
+        c["favorites"] = json!({});
+    }
+    let f = c["favorites"].as_object_mut().unwrap();
+    if !on {
+        f.remove(key);
+    } else if !f.contains_key(key) {
+        f.insert(key.to_string(), json!({ "autoInject": false, "delay": crate::play::DELAY, "build": "" }));
+    }
+    write(&c)
+}
+
+pub fn set_favorite_options(key: &str, v: &Value) -> Result<(), String> {
+    let build = v["build"].as_str().unwrap_or("");
+    let delay = v["delay"].as_u64().unwrap_or(0);
+    if !(build.is_empty() || UEVR_KINDS.iter().any(|(k, _, _)| *k == build)) || !(crate::play::DELAY_MIN..=crate::play::DELAY_MAX).contains(&delay) {
+        return Err("réglage refusé".into());
+    }
+    let _one = WRITING.lock().unwrap();
+    let mut c = config();
+    if !c["favorites"][key].is_object() {
+        return Err("ce jeu n’est pas dans les favoris".into());
+    }
+    c["favorites"][key] = json!({ "autoInject": v["autoInject"] == true, "delay": delay, "build": build });
+    write(&c)
 }

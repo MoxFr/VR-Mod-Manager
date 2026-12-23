@@ -10,6 +10,8 @@ mod windows;
 #[cfg(windows)]
 mod windows_install;
 #[cfg(windows)]
+mod windows_process;
+#[cfg(windows)]
 pub use windows::Windows as Os;
 
 #[cfg(not(windows))]
@@ -56,6 +58,21 @@ pub trait Platform {
     fn drives() -> Vec<PathBuf>;
     /// UEVR's profiles folder for a game (its folder or executable).
     fn uevr_root(game: &Path) -> PathBuf;
+
+    // ---- a running game (UEVR's auto-injection)
+
+    /// Whether a DLL can be loaded in a running game here (Windows; on Linux the game runs inside Proton).
+    const CAN_INJECT: bool = false;
+    /// The process running a program of that name.
+    fn find_process(_program: &str) -> Option<u32> {
+        None
+    }
+    fn has_module(_pid: u32, _name: &str) -> bool {
+        false
+    }
+    fn load_dll(_pid: u32, _dll: &Path) -> Result<(), String> {
+        Err("injection possible sous Windows seulement".into())
+    }
 
     // ---- browsers
 
