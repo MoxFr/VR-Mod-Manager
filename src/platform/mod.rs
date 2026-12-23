@@ -34,6 +34,13 @@ pub trait Platform {
     fn no_window(c: &mut Command) -> &mut Command {
         c
     }
+    /// A console program of the system (curl, tar, reg, PowerShell), run without showing its window: every one the
+    /// manager starts goes through here.
+    fn tool(program: &str) -> Command {
+        let mut c = Command::new(program);
+        Self::no_window(&mut c);
+        c
+    }
     /// Whether a file can be run as a program; kinds: the extensions Windows needs ("exe", "bat"...).
     fn is_program(p: &Path, kinds: &[&str]) -> bool;
     /// The system's display language, "fr" or "en" (anything but French is English).

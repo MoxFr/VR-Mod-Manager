@@ -90,3 +90,35 @@ pub fn set_language(l: &str) -> Result<(), String> {
     std::fs::create_dir_all(net::home()).map_err(|e| e.to_string())?;
     std::fs::write(config_path(), serde_json::to_string_pretty(&c).unwrap()).map_err(|e| e.to_string())
 }
+
+// The page's filters kept from one start to the next, with their first value (the page's own storage does not last: its
+// address changes at each start).
+const FILTERS: [(&str, bool); 2] = [("hideOwned", true), ("hideVorpx", false)];
+
+// The filters that are on, by name.
+pub fn filters_on() -> String {
+    let c = config();
+    FILTERS.iter().filter(|(n, d)| c["filters"][*n].as_bool().unwrap_or(*d)).map(|(n, _)| *n).collect::<Vec<_>>().join(" ")
+}
+
+// My games: "all", "yes" (installed ones only) or "no" (the others only).
+pub fn installed_filter() -> String {
+    config()["filters"]["installed"].as_str().filter(|v| ["yes", "no"].contains(v)).unwrap_or("all").to_string()
+}
+
+pub fn set_filter(name: &str, value: &Value) -> Result<(), String> {
+    let ok = match name {
+        "installed" => value.as_str().is_some_and(|v| ["all", "yes", "no"].contains(&v)),
+        _ => value.is_boolean() && FILTERS.iter().any(|(n, _)| *n == name),
+    };
+    if !ok {
+        return Err("unknown filter".into());
+    }
+    let mut c = config();
+    if !c["filters"].is_object() {
+        c["filters"] = json!({});
+    }
+    c["filters"][name] = value.clone();
+    std::fs::create_dir_all(net::home()).map_err(|e| e.to_string())?;
+    std::fs::write(config_path(), serde_json::to_string_pretty(&c).unwrap()).map_err(|e| e.to_string())
+}

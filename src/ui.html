@@ -36,6 +36,9 @@
   .tag { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #233044; color: #b6d4f2; }
   .tag.uevr { background: #1c3a2a; color: #8ee0a7; }
   .tag.rvr { background: #3a2f1c; color: #f0c674; }
+  .tag.ac { background: #4a2a12; color: #ffb35c; font-weight: 600; }
+  .row.ac { border: 1px solid #a8641f; background: #33210f; border-radius: 8px; padding: 10px 12px; }
+  .row.ac b { color: #ffb35c; }
   .tag.absent { background: #2a2433; color: #c6b3e6; }
   .card.absent .art { opacity: .55; }
   .tag.store { background: transparent; border: 1px solid var(--line); color: var(--dim); }
@@ -58,7 +61,7 @@
   .tabs { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
   .tabs button { background: transparent; border: 0; color: var(--dim); padding: 6px 12px; border-radius: 7px; cursor: pointer; font-weight: 600; }
   .tabs button.on { background: var(--acc); color: #001018; }
-  body.sales .lib, body.free .lib, body:not(.sales) .sal, body:not(.free) .fre { display: none !important; }
+  body.sales .lib, body.free .lib, body:not(.sales) .sal, body:not(.free) .fre, body.free .nofre { display: none !important; }
   .gear { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 50%; width: 36px; height: 36px; font-size: 19px; line-height: 1; cursor: pointer; padding: 0; }
   .gear:hover { border-color: var(--acc); color: var(--acc); }
   .tag.shop { background: #10161f; border: 1px solid var(--line); color: var(--text); }
@@ -89,7 +92,8 @@
   <button class="btn ghost fre" id="freeRefresh">Actualiser</button>
   <select id="store" class="lib"><option value="">Toutes les boutiques</option><option value="steam">Steam</option><option value="gamepass">Game Pass</option><option value="epic">Epic</option><option value="gog">GOG</option><option value="manual">Hors boutique</option></select>
   <label class="chk lib"><input type="checkbox" id="onlyMods" checked> Avec mods VR seulement</label>
-  <label class="chk lib" title="Les jeux de vos bibliothèques Steam et Epic qui ne sont pas installés sur ce PC, quand un mod VR existe pour eux"><input type="checkbox" id="notInst"> Jeux non installés</label>
+  <select id="inst" class="lib" title="Non installés : les jeux de vos bibliothèques Steam et Epic qui ne sont pas sur ce PC, quand un mod VR existe pour eux"><option value="all">Installés et non installés</option><option value="yes">Jeux installés</option><option value="no">Jeux non installés</option></select>
+  <label class="chk nofre" title="Les jeux dont le seul mod VR connu est un profil vorpX (programme payant) ; un jeu qui a aussi un autre mod reste affiché"><input type="checkbox" id="hideVorpx"> Masquer les jeux vorpX</label>
   <button class="btn ghost lib" id="manualAdd" title="Un jeu hors des boutiques : émulateur avec son portage VR, jeu installé à la main">Ajouter un jeu…</button>
   <span id="count"></span>
   <button class="btn missing" id="uevrBtn" title="Dossiers des deux versions d’UEVR">UEVR</button>
@@ -144,12 +148,14 @@ const EN = {
   'Toutes les boutiques': 'All stores', 'Tous les mods VR': 'All VR mods', 'Autres mods': 'Other mods',
   'Remise minimale': 'Minimum discount', 'Toute remise': 'Any discount',
   'Jeux installés, bibliothèque Steam de ce PC, jeux Epic du lanceur': 'Installed games, this PC’s Steam library, the Epic launcher’s games',
-  'Masquer les jeux déjà possédés': 'Hide games I already own',
+  'Masquer les jeux déjà possédés': 'Hide games I already own', 'Masquer les jeux vorpX': 'Hide vorpX games',
+  'Les jeux dont le seul mod VR connu est un profil vorpX (programme payant) ; un jeu qui a aussi un autre mod reste affiché': 'Games whose only known VR mod is a vorpX profile (a paid program); a game that also has another mod stays listed',
   'Redemander les prix aux boutiques (sinon toutes les 6 heures)': 'Ask the stores again (otherwise every 6 hours)',
   'Actualiser les prix': 'Refresh prices', 'Actualiser': 'Refresh', 'Hors boutique': 'Outside the stores',
-  'Avec mods VR seulement': 'With VR mods only', 'Jeux non installés': 'Games not installed', 'Non installé': 'Not installed',
+  'Avec mods VR seulement': 'With VR mods only', 'Jeux non installés': 'Games not installed', '⚠ Anti-triche': '⚠ Anti-cheat',
+  'Un mod VR peut être bloqué, ou faire bannir votre compte en ligne. Ne l’utilisez que hors ligne, et seulement si le jeu se lance sans son anti-triche.': 'A VR mod may be blocked, or get your account banned online. Use it offline only, and only if the game starts without its anti-cheat.', 'Jeux installés': 'Installed games', 'Installés et non installés': 'Installed and not installed', 'Non installé': 'Not installed',
   'Installez d’abord le jeu': 'Install the game first',
-  'Les jeux de vos bibliothèques Steam et Epic qui ne sont pas installés sur ce PC, quand un mod VR existe pour eux': 'The games of your Steam and Epic libraries that are not installed on this PC, when a VR mod exists for them', 'Ajouter un jeu…': 'Add a game…',
+  'Non installés : les jeux de vos bibliothèques Steam et Epic qui ne sont pas sur ce PC, quand un mod VR existe pour eux': 'Not installed: the games of your Steam and Epic libraries that are not on this PC, when a VR mod exists for them', 'Ajouter un jeu…': 'Add a game…',
   'Un jeu hors des boutiques : émulateur avec son portage VR, jeu installé à la main': 'A game outside the stores: an emulator with its VR port, a game installed by hand',
   'UEVR Nightly et joeyhodge renseignés': 'UEVR Nightly and joeyhodge set',
   'Chemin d’UEVR Nightly et/ou joeyhodge à renseigner': 'UEVR Nightly and/or joeyhodge folder to set',
@@ -283,11 +289,19 @@ function focusWanted() {
   $('#onlyMods').checked = false;
   render();
 }
+// The vorpX filter (My games and Sales): the other mods shown, and whether a game has nothing but vorpX. m: its mods.
+const noVorpx = () => $('#hideVorpx').checked;
+// Games with an anti-cheat: a tag on the card and a warning at the top of the game's page.
+const acTag = l => l?.length ? `<span class="tag ac" title="${esc(l.join(', '))}">⚠ Anti-triche</span>` : '';
+const acRow = l => l?.length ? `<div class="row ac"><b>⚠ Anti-triche</b>${esc(l.join(', '))}<br><span>Un mod VR peut être bloqué, ou faire bannir votre compte en ligne. Ne l’utilisez que hors ligne, et seulement si le jeu se lance sans son anti-triche.</span></div>` : '';
+const othersOf = m => (m.others || []).filter(o => !noVorpx() || !(m.vorpx || []).includes(o));
+const onlyVorpx = m => m.vorpx?.length > 0 && !m.uevr && !m.realvr && m.others.every(o => m.vorpx.includes(o));
 function tags(g) {
-  const m = g.mods, t = [];
+  const m = g.mods, t = [], others = othersOf(m);
+  t.push(acTag(m.antiCheat));
   if (m.uevr) t.push(`<span class="tag uevr">UEVR${m.uevrProfiles ? ' · ' + m.uevrProfiles + ' profil' + (m.uevrProfiles > 1 ? 's' : '') : ''}</span>`);
   if (m.realvr) t.push('<span class="tag rvr">R.E.A.L. VR</span>');
-  if (m.others?.length) t.push(`<span class="tag">${m.others.length} autre${m.others.length > 1 ? 's' : ''}</span>`);
+  if (others.length) t.push(`<span class="tag">${others.length} autre${others.length > 1 ? 's' : ''}</span>`);
   t.push(`<span class="tag store">${STORE[g.store] || g.store}</span>`);
   if (g.installed === false) t.push('<span class="tag absent">Non installé</span>');
   return t.join('');
@@ -298,11 +312,11 @@ function art(g, cls = '') {
 }
 function render() {
   if (salesView) return;
-  const q = $('#q').value.toLowerCase(), st = $('#store').value, only = $('#onlyMods').checked, absent = $('#notInst').checked;
-  localStorage.notInst = absent ? '1' : '0';
-  const list = games.filter(g => (!q || g.title.toLowerCase().includes(q)) && (!st || g.store === st) && (!only || g.mods.any) && (absent || g.installed !== false));
-  const inst = games.filter(g => g.installed !== false).length, miss = games.length - inst;
-  $('#count').textContent = `${list.length} affichés · ${inst} installés` + (miss ? ` · ${miss} non installés avec un mod VR` : '');
+  const q = $('#q').value.toLowerCase(), st = $('#store').value, only = $('#onlyMods').checked, inst = $('#inst').value;
+  const list = games.filter(g => (!q || g.title.toLowerCase().includes(q)) && (!st || g.store === st) && (!only || g.mods.any) && (inst === 'all' || (inst === 'yes') === (g.installed !== false))
+    && (!noVorpx() || g.store === 'manual' || !onlyVorpx(g.mods)));
+  const here = games.filter(g => g.installed !== false).length, miss = games.length - here;
+  $('#count').textContent = `${list.length} affichés · ${here} installés` + (miss ? ` · ${miss} non installés avec un mod VR` : '');
   $('#grid').innerHTML = list.length ? list.map(g => `<div class="card${g.installed === false ? ' absent' : ''}" data-n="${g.n}">${art(g)}<div class="meta"><div class="title" title="${esc(g.title)}">${esc(g.title)}</div><div class="tags">${tags(g)}</div></div></div>`).join('')
     : `<div id="state">Aucun jeu${only ? ' avec un mod VR connu' : ''}.</div>`;
 }
@@ -339,6 +353,7 @@ async function openGame(g, n) {
   const u = r.uevr;
   let body = modRows(r);
   if (!body) body = '<p class="dim">Aucun mod VR connu pour ce jeu.</p>';
+  body = acRow(r.antiCheat) + body;
   if (g.installed === false) body = `<div class="row"><b>Non installé</b>Dans votre bibliothèque ${STORE[g.store] || g.store}, pas sur ce PC. ${g.appId ? link('https://store.steampowered.com/app/' + g.appId, 'page Steam') : ''}</div>` + body;
   // A game given by hand: its mod, its launch and a button to edit it.
   const man = r.manual;
@@ -388,8 +403,16 @@ $('#grid').addEventListener('click', e => {
   const c = e.target.closest('.card'); if (!c) return;
   if (c.dataset.sale !== undefined) { if (!$('#dlg').open) openSale(+c.dataset.sale); } else if (c.dataset.n !== undefined) open(+c.dataset.n);
 });
-$('#notInst').checked = localStorage.notInst !== '0';
-['#q', '#store', '#onlyMods', '#notInst'].forEach(s => $(s).addEventListener('input', render));
+// The filters kept in the manager's settings from one start to the next.
+const filtersOn = (document.documentElement.dataset.filters || '').split(' ');
+[['#saleNotOwned', 'hideOwned'], ['#hideVorpx', 'hideVorpx']].forEach(([s, name]) => {
+  $(s).checked = filtersOn.includes(name);
+  $(s).addEventListener('change', () => post('api/filter', {name, value: $(s).checked}));
+});
+$('#inst').value = document.documentElement.dataset.installed || 'all';
+$('#inst').addEventListener('change', () => post('api/filter', {name: 'installed', value: $('#inst').value}));
+$('#hideVorpx').addEventListener('input', () => view === 'sales' ? renderSales() : render());
+['#q', '#store', '#onlyMods', '#inst'].forEach(s => $(s).addEventListener('input', render));
 
 // Sales: every game a VR mod is known for (MyUEVR, PCVR Central) on sale now on Steam, GOG, the Microsoft Store (PC Game Pass
 // games) or the Epic Games Store. Free games: Epic, Steam, GOG; Free Game Claimer (a browser extension) claims them.
@@ -440,17 +463,17 @@ function renderSales() {
   if (!sales) return;
   if (sales.error) { $('#grid').innerHTML = `<div id="state">Prix Steam indisponibles : ${esc(sales.error)}</div>`; return; }
   const q = $('#q').value.toLowerCase(), mod = $('#saleMod').value, min = +$('#saleMin').value, notOwned = $('#saleNotOwned').checked, shop = $('#saleShop').value;
-  localStorage.setItem('hideOwned', notOwned ? '1' : '0');
   const list = sales.games.filter(g => (!q || g.title.toLowerCase().includes(q)) && g.discount >= min && (!notOwned || !g.owned) && (!shop || g.shop === shop)
-    && (!mod || (mod === 'others' ? g.others.length : g[mod])));
+    && (!mod || (mod === 'others' ? othersOf(g).length : g[mod])) && (!noVorpx() || !onlyVorpx(g)));
   const when = sales.at ? new Date(sales.at * 1000).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'}) : '';
   $('#count').textContent = `${list.length} offres · ${sales.checked} jeux à mod VR suivis · prix du ${when}`;
   $('#grid').innerHTML = list.length ? list.map(g => {
     const t = [`<span class="tag shop">${SHOP[g.shop] || g.shop}</span>`];
+    t.push(acTag(g.antiCheat));
     if (g.gamePass) t.push('<span class="tag gp" title="Aussi inclus dans le PC Game Pass">Game Pass</span>');
     if (g.realvr) t.push('<span class="tag rvr">R.E.A.L. VR</span>');
     if (g.uevr) t.push(`<span class="tag uevr" title="${esc(g.uevrVerdict || '')}">UEVR${g.uevrProfiles ? ' · ' + g.uevrProfiles + ' profil' + (g.uevrProfiles > 1 ? 's' : '') : ''}</span>`);
-    g.others.forEach(o => t.push(`<span class="tag">${esc(o)}</span>`));
+    othersOf(g).forEach(o => t.push(`<span class="tag">${esc(o)}</span>`));
     if (g.owned) t.push('<span class="tag own">Possédé</span>');
     return `<div class="card sale" data-sale="${sales.games.indexOf(g)}" title="Fiche du jeu : ses mods VR, ses offres"><div class="cap"><span class="noimg">${esc(g.title)}</span><img loading="lazy" alt="" src="${esc(safeUrl(g.header))}" onerror="this.remove()"><span class="off">−${g.discount} %</span></div>`
       + `<div class="meta"><div class="title" title="${esc(g.title)}">${esc(g.title)}</div><div class="price"><s>${esc(g.initial)}</s><b>${esc(g.final)}</b></div><div class="tags">${t.join('')}</div></div></div>`;
@@ -468,7 +491,7 @@ async function openSale(i) {
   $('#dlgBody').innerHTML = `${capImg}<div>${head}<p class="dim">Lecture des mods VR…</p></div>`;
   $('#dlg').showModal();
   const r = await fetch(B + 'api/report-app/' + g.appId).then(r => r.json()).catch(() => ({}));
-  const body = modRows(r) || '<p class="dim">Aucun détail de mod VR trouvé.</p>';
+  const body = acRow(r.antiCheat || g.antiCheat) + (modRows(r) || '<p class="dim">Aucun détail de mod VR trouvé.</p>');
   $('#dlgBody').innerHTML = `${capImg}<div>${head}${body}<div class="actions"><a class="btn" href="${esc(safeUrl(g.store))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Voir l’offre (${SHOP[g.shop] || g.shop})</a>`
     + `${g.shop === 'steam' ? '' : `<a class="btn ghost" href="${esc(steam)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Page Steam</a>`}<button class="btn ghost" id="close">Fermer</button></div></div>`;
   $('#close').onclick = () => $('#dlg').close();
@@ -476,7 +499,6 @@ async function openSale(i) {
 $('#tabLib').addEventListener('click', () => setView('lib'));
 $('#tabSales').addEventListener('click', () => setView('sales'));
 $('#tabFree').addEventListener('click', () => setView('free'));
-$('#saleNotOwned').checked = localStorage.getItem('hideOwned') !== '0';
 ['#saleShop', '#saleMod', '#saleMin', '#saleNotOwned'].forEach(s => $(s).addEventListener('input', renderSales));
 $('#q').addEventListener('input', () => view === 'sales' ? renderSales() : view === 'free' && renderFree());
 $('#freeRefresh').addEventListener('click', () => loadFree(true));

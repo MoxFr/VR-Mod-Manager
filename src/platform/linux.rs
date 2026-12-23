@@ -77,9 +77,9 @@ impl Platform for Linux {
     // installed, else unzip.
     fn unzip(zip: &Path, dir: &Path) -> Result<(), String> {
         let st = if which("bsdtar").is_some() {
-            Command::new("bsdtar").arg("-xf").arg(zip).arg("-C").arg(dir).status()
+            Self::tool("bsdtar").arg("-xf").arg(zip).arg("-C").arg(dir).status()
         } else {
-            Command::new("unzip").arg("-q").arg("-o").arg(zip).arg("-d").arg(dir).status()
+            Self::tool("unzip").arg("-q").arg("-o").arg(zip).arg("-d").arg(dir).status()
         }
         .map_err(|e| format!("bsdtar or unzip is needed: {e}"))?;
         if st.success() {

@@ -5,6 +5,7 @@
 // - shortcuts: Start menu and desktop
 // - Windows' installed apps list: HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\VR-Mod-Manager
 // The settings and cache (%LOCALAPPDATA%\VRModsAssistant) are kept when uninstalling, unless the player says otherwise.
+use super::{windows::Windows, Platform};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -37,7 +38,7 @@ fn shortcuts() -> Vec<PathBuf> {
 
 // The desktop as Windows knows it (it may be redirected, to OneDrive for one).
 fn desktop() -> PathBuf {
-    Command::new("powershell.exe")
+    Windows::tool("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", "[Environment]::GetFolderPath('Desktop')"])
         .output()
         .ok()
@@ -72,16 +73,24 @@ fn shortcut(lnk: &Path, target: &Path) -> Result<(), String> {
         "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.IconLocation = '{},0'; $s.Save()",
         q(lnk), q(target), q(target.parent().unwrap_or(target)), q(target)
     );
-    let st = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &script]).status().map_err(|e| e.to_string())?;
+    let st = Windows::tool("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &script]).status().map_err(|e| e.to_string())?;
     if st.success() && lnk.is_file() { Ok(()) } else { Err(format!("shortcut not made: {}", lnk.display())) }
 }
 
 fn reg_add(name: &str, kind: &str, value: &str) {
-    let _ = Command::new("reg.exe").args(["add", KEY, "/v", name, "/t", kind, "/d", value, "/f"]).output();
+    let _ = Windows::tool("reg.exe").args(["add", KEY, "/v", name, "/t", kind, "/d", value, "/f"]).output();
 }
 
-// Installs the running program; quiet: no questions (`vrmods install --quiet`).
+// Installs or updates with the running program; quiet: no questions (`vrmods install --quiet`).
 pub fn install(quiet: bool) -> Result<(), String> {
+    let r = install_files(quiet);
+    if let (false, Err(e)) = (quiet, &r) {
+        message(&if french() { format!("Installation impossible :\n{e}") } else { format!("Could not install:\n{e}") }, false);
+    }
+    r
+}
+
+fn install_files(quiet: bool) -> Result<(), String> {
     let fr = french();
     if !quiet
         && !message(
@@ -97,7 +106,17 @@ pub fn install(quiet: bool) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let exe = dir.join("vrmods.exe");
     if !me.eq(&exe) {
-        std::fs::copy(&me, &exe).map_err(|e| format!("{}: {e} (VR-Mod Manager still open?)", exe.display()))?;
+        // An update while the manager is open: Windows lets a running program be renamed, not overwritten. The open one
+        // goes on as vrmods.old.exe, removed by the next update or the uninstall.
+        let old = dir.join("vrmods.old.exe");
+        let _ = std::fs::remove_file(&old);
+        if std::fs::copy(&me, &exe).is_err() {
+            let _ = std::fs::rename(&exe, &old);
+            std::fs::copy(&me, &exe).map_err(|e| {
+                let _ = std::fs::rename(&old, &exe);
+                format!("{}: {e} (VR-Mod Manager still open?)", exe.display())
+            })?;
+        }
     }
     for l in shortcuts() {
         shortcut(&l, &exe)?;
@@ -137,7 +156,7 @@ pub fn uninstall(quiet: bool) -> Result<(), String> {
         let _ = std::fs::remove_file(l);
     }
     if test_root().is_none() {
-        let _ = Command::new("reg.exe").args(["delete", KEY, "/f"]).output();
+        let _ = Windows::tool("reg.exe").args(["delete", KEY, "/f"]).output();
     }
     let mut dirs = vec![install_dir()];
     if data {

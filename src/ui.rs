@@ -58,9 +58,12 @@ fn mods_of(src: &Sources, g: &Owned) -> Value {
     let others: Vec<String> = pc
         .map(|p| p.mods.iter().filter(|m| !m.framework.starts_with("uevr") && m.framework != "luke-ross").map(|m| m.name.clone()).collect())
         .unwrap_or_default();
+    // Those of the others that are vorpX profiles (a paid program): the page can hide them.
+    let vorpx: Vec<String> = pc.map(|p| p.mods.iter().filter(|m| m.framework == "vorpx").map(|m| m.name.clone()).collect()).unwrap_or_default();
     let uevr = profiles > 0 || uevr_mod || verdict.as_deref().is_some_and(|v| v.starts_with("Works"));
     json!({
-        "uevr": uevr, "uevrProfiles": profiles, "uevrVerdict": verdict, "realvr": realvr, "others": others,
+        "uevr": uevr, "uevrProfiles": profiles, "uevrVerdict": verdict, "realvr": realvr, "others": others, "vorpx": vorpx,
+        "antiCheat": crate::anticheat::find(&src.anticheat, g.app_id, &g.title, Some(&g.dir)),
         "any": uevr || realvr || !others.is_empty(), "nativeVr": pc.map(|p| p.native_vr.clone()),
     })
 }
@@ -238,8 +241,16 @@ fn handle(state: &Arc<State>, mut s: TcpStream) {
     let with_game = |n: usize, f: &mut dyn FnMut(&Game) -> Value| -> Option<Value> { state.games.lock().unwrap().as_ref()?.get(n).map(|g| f(g)) };
     match (method, route) {
         ("GET", "") => {
-            let page = PAGE.replacen("<html lang=\"fr\">", &format!("<html lang=\"{}\" data-setting=\"{}\">", settings::language(), settings::language_setting()), 1);
+            let page = PAGE.replacen("<html lang=\"fr\">", &format!("<html lang=\"{}\" data-setting=\"{}\" data-filters=\"{}\" data-installed=\"{}\">", settings::language(), settings::language_setting(), settings::filters_on(), settings::installed_filter()), 1);
             respond(&mut s, "200 OK", "text/html; charset=utf-8", page.as_bytes())
+        }
+        ("POST", "api/filter") => {
+            let p: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let v = match settings::set_filter(p["name"].as_str().unwrap_or(""), &p["value"]) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            };
+            json_reply(&mut s, &v)
         }
         ("POST", "api/language") => {
             let p: Value = serde_json::from_str(&body).unwrap_or(Value::Null);

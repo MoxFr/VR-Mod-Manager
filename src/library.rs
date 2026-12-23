@@ -6,7 +6,6 @@
 use crate::platform::{Os, Platform};
 use regex::Regex;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 // A VR mod's own launcher in the game's folder (GoTVRLauncher.exe and the like): an executable whose name holds both
 // "vr" and "launcher", within 3 levels. Found to start the game through it, as the mod asks.
@@ -273,7 +272,7 @@ pub fn family_name(identity: &str) -> Option<String> {
     if !identity.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_') {
         return None;
     }
-    let out = Command::new("powershell.exe")
+    let out = Os::tool("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &format!("(Get-AppxPackage -Name '{identity}' | Select-Object -First 1).PackageFamilyName")])
         .output()
         .ok()?;
@@ -294,7 +293,7 @@ pub fn make_shortcut(lnk: &Path, family: &str, app: &str) -> Result<(), String> 
         q(family),
         q(app)
     );
-    let st = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &script]).status().map_err(|e| e.to_string())?;
+    let st = Os::tool("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &script]).status().map_err(|e| e.to_string())?;
     if st.success() && lnk.is_file() {
         Ok(())
     } else {

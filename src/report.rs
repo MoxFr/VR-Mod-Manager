@@ -15,6 +15,7 @@ pub struct Sources {
     pub pcvr: Vec<PcvrGame>,
     pub hub: Vec<(String, String)>,
     pub releases: Vec<Release>,
+    pub anticheat: Vec<crate::anticheat::Entry>,
 }
 
 impl Sources {
@@ -31,6 +32,10 @@ impl Sources {
             }),
             hub: sources::hub_index(force),
             releases: sources::uevr_releases(force),
+            anticheat: crate::anticheat::load(force).unwrap_or_else(|e| {
+                warn("AreWeAntiCheatYet", e);
+                Vec::new()
+            }),
         }
     }
 }
@@ -156,6 +161,7 @@ pub fn build(src: &Sources, query: &str, dir: Option<&Path>) -> Value {
         "realvr": realvr_value,
         "mods": mods,
         "hub": hub_value,
+        "antiCheat": crate::anticheat::find(&src.anticheat, app, &name, dir),
         "links": links,
     })
 }
@@ -200,6 +206,10 @@ pub fn print_human(r: &Value) {
         if !u["shippingExe"].is_null() {
             println!("    exe: {} (profile installed: {})", st(&u["shippingExe"]), st(&u["profileInstalled"]));
         }
+    }
+    let ac: Vec<String> = r["antiCheat"].as_array().into_iter().flatten().map(st).collect();
+    if !ac.is_empty() {
+        println!("  WARNING, anti-cheat: {} (a VR mod may be blocked, or get the account banned online)", ac.join(", "));
     }
     let v = &r["realvr"];
     if !v.is_null() {

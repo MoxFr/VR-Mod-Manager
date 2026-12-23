@@ -21,7 +21,7 @@ impl Platform for Windows {
     }
 
     fn unzip(zip: &Path, dir: &Path) -> Result<(), String> {
-        let st = Command::new("tar.exe").arg("-xf").arg(zip).arg("-C").arg(dir).status().map_err(|e| format!("tar.exe: {e}"))?;
+        let st = Self::tool("tar.exe").arg("-xf").arg(zip).arg("-C").arg(dir).status().map_err(|e| format!("tar.exe: {e}"))?;
         if st.success() {
             Ok(())
         } else {
@@ -62,7 +62,7 @@ impl Platform for Windows {
     }
 
     fn registry(args: &[&str]) -> Option<String> {
-        let out = Command::new("reg.exe").arg("query").args(args).output().ok()?;
+        let out = Self::tool("reg.exe").arg("query").args(args).output().ok()?;
         Some(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 

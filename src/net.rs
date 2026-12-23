@@ -4,7 +4,6 @@
 // folder, so a source is asked at most once a day.
 use crate::platform::{Os, Platform};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 pub const AGENT: &str = "VRModsAssistant/0.1 (GPL-3.0; +local tool)";
@@ -28,7 +27,7 @@ pub fn fetch(url: &str, out: &Path) -> Result<(), String> {
         std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
     }
     let tmp = out.with_extension("part");
-    let st = Command::new(Os::curl())
+    let st = Os::tool(Os::curl())
         .args(["-fsSL", "--max-time", "180", "-A", AGENT, "-o"])
         .arg(&tmp)
         .arg(url)

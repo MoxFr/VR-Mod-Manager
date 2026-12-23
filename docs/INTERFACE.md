@@ -46,6 +46,7 @@ program of any licence can use it.
   "realvr": null,
   "mods": [],
   "hub": null,
+  "antiCheat": [],
   "links": [ { "label": "MyUEVR", "url": "https://myuevr.pages.dev/" } ]
 }
 ```
@@ -63,6 +64,7 @@ program of any licence can use it.
 | `realvr.preferredApi`, `realvr.openxr` | from `[RVR] PreferredAPI2` (2 = OpenXR); `null` without `--dir` |
 | `mods` | PCVR Central's entries: `framework` (`uevr-profile`, `luke-ross`, `native-custom`, `vorpx`…), `quality`, `motionControls`, `price`, `status`, `difficulty`, `page`, `creatorPage` (where the mod is downloaded) |
 | `hub` | PCVR-Mods-Installer-Hub's README for the mod: `needs`, `links`, `readme` |
+| `antiCheat` | the names of the game's anti-cheats (AreWeAntiCheatYet, and with `--dir` their files in the folder); empty: none known. Warn before using a mod |
 | `links` | pages to read: MyUEVR, PCVR Central, Reddit searches, MRSURVIV0R VR HUB |
 
 New fields may be added within vrmods/1; a reader ignores what it does not know. A change of meaning or a removed

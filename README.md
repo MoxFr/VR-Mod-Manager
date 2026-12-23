@@ -112,6 +112,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 | [PCVR-Mods-Installer-Hub](https://github.com/Mr-Nlce/PCVR-Mods-Installer-Hub) (MIT) | per-mod notes | its READMEs, linked |
 | [praydog/UEVR](https://github.com/praydog/UEVR), [UEVR-nightly](https://github.com/praydog/UEVR-nightly) | UEVR builds | GitHub releases, linked |
 | [joeyhodge/UEVR](https://github.com/joeyhodge/UEVR) | fork builds | GitHub releases, linked only |
+| [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet) (MIT) | the games with an anti-cheat, marked ⚠ | its public list; the anti-cheat's files in an installed game's folder are looked for too |
 | Steam store API | sale prices | public price lookups by app id, cached for six hours |
 | GOG catalogue | sales, free games | its public catalogue API |
 | Microsoft Store catalogue | PC Game Pass list and prices | its public catalogue API |

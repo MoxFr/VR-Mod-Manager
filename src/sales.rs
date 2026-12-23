@@ -19,6 +19,8 @@ struct Known {
     uevr_mod: bool,
     realvr: bool,
     others: Vec<String>,
+    // Those of the others that are vorpX profiles.
+    vorpx: Vec<String>,
 }
 
 // The games with a VR mod, by Steam app id.
@@ -52,6 +54,9 @@ fn known(src: &Sources) -> BTreeMap<u64, Known> {
                 k.uevr_mod = true;
             } else if !k.others.contains(&m.name) {
                 k.others.push(m.name.clone());
+                if m.framework == "vorpx" {
+                    k.vorpx.push(m.name.clone());
+                }
             }
         }
     }
@@ -322,7 +327,7 @@ fn base64(s: &[u8]) -> Option<Vec<u8>> {
 fn mods_json(g: &Known) -> Value {
     json!({
         "uevr": g.uevr_profiles > 0 || g.uevr_mod || g.uevr_verdict.as_deref().is_some_and(|v| v.starts_with("Works")),
-        "uevrProfiles": g.uevr_profiles, "uevrVerdict": g.uevr_verdict, "realvr": g.realvr, "others": g.others,
+        "uevrProfiles": g.uevr_profiles, "uevrVerdict": g.uevr_verdict, "realvr": g.realvr, "others": g.others, "vorpx": g.vorpx,
     })
 }
 
@@ -368,6 +373,9 @@ pub fn on_sale(src: &Sources, owned: &OwnedSet, cc: &str, force: bool) -> Result
             merge(&mut v, mods_json(g));
             games.push(v);
         }
+    }
+    for v in &mut games {
+        v["antiCheat"] = json!(crate::anticheat::find(&src.anticheat, v["appId"].as_u64(), v["title"].as_str().unwrap_or(""), None));
     }
     games.sort_by(|a, b| b["discount"].as_u64().cmp(&a["discount"].as_u64()).then(a["title"].as_str().cmp(&b["title"].as_str())));
     let at = read_json(&cache_file(cc))["at"].as_u64();
